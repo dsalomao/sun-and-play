@@ -264,25 +264,42 @@ later, when the game is worth skinning.
 
 Goal: court, net, ball, one player, keepy-uppy counter. No rules, no AI, no art.
 
-**Projection.** One function on `court.gd`; every drawable goes through it:
+**Projection.** One function on `court.gd`; every drawable goes through it. As built:
 
 ```gdscript
-const FOCAL := 480.0
-const CAM_HEIGHT := 6.0     # metres above the sand
-const CAM_BACK := 9.0       # metres behind your baseline
+const VIEW_SIZE := Vector2(1280.0, 720.0)   # design resolution, not the live viewport
+const FOCAL := 2140.0
+const CAM_HEIGHT := 8.0     # metres above the sand
+const CAM_DIST := 16.0      # metres behind our baseline
 
 func project(p: Vector3) -> Vector2:
-    var depth: float = maxf(p.x + CAM_BACK, 0.5)
+    var depth: float = maxf(p.x - cam_x, 0.5)   # cam_x = -(COURT_HALF_LENGTH + CAM_DIST)
     var f: float = FOCAL / depth
-    return Vector2(center_x + p.y * f, horizon_y + (CAM_HEIGHT - p.z) * f)
+    return Vector2(VIEW_SIZE.x * 0.5 + p.y * f, horizon_y() + (CAM_HEIGHT - p.z) * f)
 ```
+
+Derive `horizon_y` from `VIEW_SIZE`, never from `get_viewport_rect()` — a headless run reports a
+square viewport and the whole court silently jumps off screen.
 
 Draw in ascending `project(p).y` so the far side of the court is painted first, then the near side,
 then the ball and players by depth.
 
 **Constants for v0.1 (`rules.gd`):** court 16 × 8 m · net 2.2 m · gravity −18 m/s² (heavier than
-real gravity; it reads far better on screen) · ball radius 0.11 m · drag 0.15 · ground restitution
-0.62 · sand friction 0.85 on horizontal bounce.
+real gravity; it reads far better on screen) · ball radius 0.11 m · horizontal drag 0.15 · ground
+restitution 0.62 · sand friction 0.85 · leave 0.15 s between touches.
+
+**What the build changed, and why** — three things the plan got wrong or left implicit:
+
+1. **Drag has to be horizontal-only, or the solver lies.** Applying drag to all three axes while
+   solving analytically lands the ball 47 cm short and 34 cm high on a 1.4 s flight. Restricting
+   drag to `x`/`y` makes the vertical solve exact, and horizontal decay has a closed form worth
+   using: `d = v₀(1 − e^(−kt))/k`, so `v₀ = d·k/(1 − e^(−kt))`. As built, `launch_to()` lands within
+   1 cm — verified, not assumed.
+2. **The camera at 6 m made the net a wall.** With a 2.2 m net at 20 m depth, the sight line over
+   the net only reaches the sand at 31.6 m — past the opponent's baseline. Raise to 8 m and keep the
+   net body almost transparent (5% fill), or the far court is unreadable.
+3. **The ball has to spawn on the player.** A ball that drops 1 m away demonstrates nothing on the
+   first run. Spawn it directly above, so the first thing you feel is a touch.
 
 **Ball** (`_physics_process`): `vel.z += g * delta`, `vel *= 1.0 - drag * delta`, `pos += vel *
 delta`, ground bounce when `pos.z < radius` (reflect z, apply restitution, damp horizontal by

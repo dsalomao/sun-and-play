@@ -14,7 +14,7 @@ The engine is already downloaded into `.tools/` (git-ignored, ~173 MB):
 .\.tools\godot\Godot_v4.7.2-stable_win64.exe --path .
 
 # or straight into the game
-.\.tools\godot\Godot_v4.7.2-stable_win64.exe --path . --quit-after 0
+.\.tools\godot\Godot_v4.7.2-stable_win64.exe --path .
 ```
 
 If you installed Godot yourself, `godot --path .` works the same.
