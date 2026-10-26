@@ -1,0 +1,26 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://src/main.gd" id="1_main"]
+[ext_resource type="Script" path="res://src/court.gd" id="2_court"]
+[ext_resource type="Script" path="res://src/ball.gd" id="3_ball"]
+[ext_resource type="Script" path="res://src/player.gd" id="4_player"]
+
+[node name="Main" type="Node2D"]
+script = ExtResource("1_main")
+
+[node name="Court" type="Node2D" parent="."]
+script = ExtResource("2_court")
+
+[node name="Ball" type="Node2D" parent="."]
+script = ExtResource("3_ball")
+
+[node name="Player" type="Node2D" parent="."]
+script = ExtResource("4_player")
+
+[node name="HUD" type="CanvasLayer" parent="."]
+
+[node name="Label" type="Label" parent="HUD"]
+offset_left = 24.0
+offset_top = 16.0
+offset_right = 1100.0
+offset_bottom = 120.0

@@ -1,0 +1,13 @@
+# Godot
+.godot/
+export/
+*.translation
+
+# locally downloaded engine — 170 MB, never commit
+.tools/
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+*.tmp
+tmp/
