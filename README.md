@@ -1,7 +1,7 @@
 # Footvolley
 
 A 2v2 footvolley game in Godot 4 — being built in public, one playable rung at a time.
-**Current state: v0.1**, the contact prototype. No rules, no AI, no opponents yet.
+**Project version: 0.1.0. Current state: v0.1**, the contact prototype. No rules, no AI, no opponents yet.
 
 ![v0.1 court](docs/v0.1-court.png)
 
