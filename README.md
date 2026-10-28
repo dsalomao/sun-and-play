@@ -7,17 +7,15 @@ A 2v2 footvolley game in Godot 4 — being built in public, one playable rung at
 
 ## Run it
 
-The engine is already downloaded into `.tools/` (git-ignored, ~173 MB):
+Godot 4.7.2 is installed for your user and on `PATH`, so from this folder:
 
 ```powershell
-# editor
-.\.tools\godot\Godot_v4.7.2-stable_win64.exe --path .
-
-# or straight into the game
-.\.tools\godot\Godot_v4.7.2-stable_win64.exe --path .
+godot --path .            # editor
+godot --path . --headless  # no window — for CI, logs and the self-test
 ```
 
-If you installed Godot yourself, `godot --path .` works the same.
+`godot` opens the editor (GUI, no console output). Use `godot_console` in a terminal when you want
+stdout — headless runs and test output land there.
 
 ## Controls
 
@@ -57,7 +55,7 @@ not the game.
 ## Verify
 
 ```powershell
-.\.tools\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/selftest.tscn
+godot_console --headless --path . res://tests/selftest.tscn
 ```
 
 Checks the projection puts the court on screen, the ball simulates without exploding,

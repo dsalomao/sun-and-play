@@ -3,8 +3,11 @@
 export/
 *.translation
 
-# locally downloaded engine — 170 MB, never commit
+# local engine copies, if you ever unpack one per-project again
 .tools/
+
+# editor settings carry absolute machine paths — keep them local
+.vscode/
 
 # OS / editor noise
 .DS_Store
