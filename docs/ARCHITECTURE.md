@@ -1,0 +1,93 @@
+# Footvolley — architecture and delivery plan
+
+Status: **draft 1, 2026-10-28.** Companion to [FOOTVOLLEY.md](../FOOTVOLLEY.md) (game design) —
+this file owns *how it is built*. Each work package has its own spec under
+[docs/specs/](specs/); a package is not started until its spec exists, and it is not done until
+its acceptance criteria pass.
+
+## 1. Principles
+
+1. **Simulate in 3D, render in 2.5D.** `x` along the court (net at 0), `y` across, `z` height.
+2. **The ball is hand-integrated and contact is solved**, never a rigid-body bounce.
+3. **Simulation never touches the scene tree or `Input`.** It is plain `RefCounted` code that can
+   run headless, in a test, at any speed.
+4. **One clock.** Everything advances by the same `delta`. No per-object time scales.
+5. **Controllers produce intents; players consume them.** A human, an AI and a replay are
+   interchangeable.
+6. **Views only read state.** They never mutate the simulation.
+7. **No frameworks.** No ECS, DI container or generic event bus (FOOTVOLLEY.md §6).
+
+## 2. Layers
+
+```
+src/
+  rules.gd              every tunable number (const)
+  sim/                  pure logic, no nodes, no Input
+    ball_sim.gd         BallSim      integrate, bounce, launch solver
+    player_sim.gd       PlayerSim    movement, jump, contact zones, cooldown
+    player_intent.gd    PlayerIntent what a controller wants this tick
+    sim_world.gd        SimWorld     one clock: steps players + ball, resolves touches, emits events
+    feeder.gd           Feeder       TEMPORARY stand-in opponent (see §5)
+  control/
+    human_controller.gd HumanController   InputMap actions -> PlayerIntent
+  view/                 reads sim state, draws with _draw()
+    court_projection.gd CourtProjection   world -> screen (static)
+    court_view.gd       CourtView    sand, lines, net
+    ball_view.gd        BallView     ball + shadow
+    player_view.gd      PlayerView   body + shadow
+    field_view.gd       FieldView    the one node: draws ground, then actors sorted by depth
+  main.gd               game flow + HUD (becomes Match in WP2)
+tests/                  headless tests
+docs/                   specs and decisions
+```
+
+Dependency direction is one-way: `view → sim`, `control → sim`, `main → everything`.
+`sim` depends only on `Rules`.
+
+### Per-tick flow
+
+```
+HumanController.read()  ─┐
+(AI later)               ├─> PlayerIntent ─> SimWorld.step(dt, intents)
+                         ┘                    ├─ PlayerSim.step(intent, dt)
+                                              ├─ BallSim.tick(dt)
+                                              ├─ contact check -> BallSim.launch_to(...)
+                                              └─ emits touched / ball_landed
+main.gd listens to SimWorld signals (score, HUD, feeder)
+FieldView._process -> queue_redraw -> draws from SimWorld state
+```
+
+## 3. Decisions
+
+| # | Decision | Date | Why |
+|---|---|---|---|
+| D1 | Test framework: **gdUnit4** | 2026-10-28 | Scene runner + CLI for CI. Installed in WP1. |
+| D2 | Rendering: **keep `_draw()`**, add depth sorting | 2026-10-28 | Grey-box policy (FOOTVOLLEY.md §11). Sprites are a v0.6 purchase. |
+| D3 | **Remove the ball time-scale workaround** | 2026-10-28 | The "too fast" report was a missing `queue_redraw()`, not simulation speed. One clock only. |
+| D4 | Opponent AI comes **after** rally/scoring; until then a random direct-pass **Feeder** | 2026-10-28 | Lets the loop be played and tuned without building AI first. |
+| D5 | Gitflow: `main` ← `develop` ← `feature/*` / `bugfix/*` | 2026-10-28 | Project standard. |
+
+## 4. Work packages
+
+| # | Package | Est. h | Spec | Done when |
+|---|---|---|---|---|
+| WP0 | Foundation refactor + Feeder stand-in | 6–8 | [wp0-foundation.md](specs/wp0-foundation.md) | Behaviour preserved, layers split, asserting self-test green |
+| WP1 | gdUnit4 + CI | 3–4 | _to write_ | CI green on `develop`; `predict_landing` tested against the integrator |
+| WP2 | v0.2 rally loop: swept net collision, in/out, serve, 2 players + swap, scoring, `Match` FSM | 8–10 | _to write_ | A point can be played against nobody |
+| WP3 | v0.3 opponent AI: perception, claim, chase, target choice, difficulty dials | 10–12 | _to write_ | 4+ exchange rallies; AI wins and loses points |
+| WP4 | v0.4 partner AI: roles, positioning, swap policy | 10–12 | _to write_ | Partner stops being an obstacle |
+| WP5 | v0.5 depth: 3-touch rule (`Team`), spike, block, touch types as data | 12–15 | _to write_ | receive → set → spike is playable |
+| WP6 | v0.6 product: menus, audio, art, feel, settings, export, playtests | 40–80 | _to write_ | A stranger plays 10 minutes unprompted |
+
+WP0–WP5 ≈ 50–60 h. Specs for later packages are written when the previous one finishes.
+
+## 5. Known debt and risks
+
+- **Launch solver error ≈ 1.1 cm** (continuous equations vs discrete integrator). Acceptable for
+  gameplay; AI aiming (WP3) must tolerate it, or the integrator becomes semi-analytic.
+- **`predict_landing` must model horizontal drag.** The closed form in FOOTVOLLEY.md §4 assumes none.
+  WP1 implements it by stepping the real integrator and tests it against the real ball.
+- **Ball is clamped inside the world** (`BallSim.tick`). WP2 replaces the clamp with in/out events.
+- **Feeder is throwaway.** It exists only so the ball moves toward the player while there is no
+  opponent. It is deleted in WP3.
+- **Swept net check** (FOOTVOLLEY.md §10 risk 4) is the highest-risk item in WP2.
