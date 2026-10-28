@@ -14,6 +14,7 @@ const BALL_RADIUS := 0.11
 const BALL_DRAG := 0.15         ## horizontal only, per second (vertical stays exact)
 const GROUND_RESTITUTION := 0.62
 const SAND_FRICTION := 0.85
+const BALL_TIME_SCALE := 0.5    ## ball plays in slow motion; arcs keep their shape, 1.0 = real speed
 
 # --- player ---
 const PLAYER_HEIGHT := 1.8
@@ -21,6 +22,8 @@ const PLAYER_WIDTH := 0.62
 const PLAYER_SPEED := 5.0
 const PLAYER_JUMP := 6.0
 const TOUCH_COOLDOWN := 0.15
+const NEUTRAL_TOUCH_REACH := 1.0  ## no direction held: ball drifts forward, easy to follow
+const STEERED_TOUCH_REACH := 2.5  ## direction held: ball travels further
 
 # --- camera ---
 const VIEW_SIZE := Vector2(1280.0, 720.0)  ## design resolution; stretch mode scales it

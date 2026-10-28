@@ -36,6 +36,26 @@ func _ready() -> void:
 			break
 	print("after 10s: pos=", ball.pos, "  min_z=", snappedf(min_z, 0.001), "  bounces=", bounces)
 
+	print("--- neutral touch movement ---")
+	var player: Node2D = main.get_node("Player")
+	var touch_target: Vector3 = main.call("touch_target")
+	if touch_target.x <= player.pos.x:
+		push_error("FAIL: neutral touch should travel toward the net")
+		get_tree().quit(1)
+		return
+
+	ball.pos = player.pos + Vector3(0.0, 0.0, 1.72)
+	ball.launch_to(touch_target, 1.05)
+	var start_x: float = ball.pos.x
+	for i in range(63):
+		ball.tick(1.0 / 60.0)
+	var drift: float = ball.pos.x - start_x
+	if drift < 0.5 or drift > Rules.NEUTRAL_TOUCH_REACH + 0.2:
+		push_error("FAIL: neutral touch should drift forward within easy reach, got %.2f m" % drift)
+		get_tree().quit(1)
+		return
+	print("neutral touch drift: ", snappedf(drift, 0.001), " m")
+
 	print("--- launch_to accuracy ---")
 	ball.pos = Vector3(-4.0, 0.0, 1.0)
 	ball.vel = Vector3.ZERO

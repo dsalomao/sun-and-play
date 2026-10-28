@@ -9,6 +9,7 @@ extends Node2D
 var juggles := 0
 var best := 0
 var last_zone := "-"
+var waiting := true
 
 
 func _ready() -> void:
@@ -26,19 +27,37 @@ func _reset_ball() -> void:
 	ball.vel = Vector3.ZERO
 	juggles = 0
 	last_zone = "-"
+	waiting = true
 	_update_label()
+
+
+func touch_target() -> Vector3:
+	var direction: Vector3 = player.aim()
+	var reach: float = Rules.STEERED_TOUCH_REACH
+	if direction.is_zero_approx():
+		direction = Vector3.RIGHT
+		reach = Rules.NEUTRAL_TOUCH_REACH
+
+	return Vector3(player.pos.x + direction.x * reach,
+			player.pos.y + direction.y * reach, 0.12)
 
 
 func _physics_process(delta: float) -> void:
 	player.tick(delta)
-	ball.tick(delta)
+
+	# the ball hovers until the player makes their first input
+	if waiting:
+		if not player.aim().is_zero_approx() or Input.is_key_pressed(KEY_SPACE):
+			waiting = false
+			_update_label()
+		return
+
+	ball.tick(delta * Rules.BALL_TIME_SCALE)
 
 	if player.cooldown <= 0.0:
 		var c: Dictionary = player.contact(ball.pos)
 		if c["hit"]:
-			var target: Vector3 = player.pos + player.aim() * 2.5
-			target.z = 0.12
-			ball.launch_to(target, float(c["flight"]))
+			ball.launch_to(touch_target(), float(c["flight"]))
 			player.cooldown = Rules.TOUCH_COOLDOWN
 			juggles += 1
 			best = maxi(best, juggles)
@@ -53,4 +72,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _update_label() -> void:
+	if waiting:
+		label.text = "PRESS W A S D OR SPACE TO DROP THE BALL\nBEST  %d" % best
+		return
 	label.text = "JUGGLES  %d      BEST  %d      LAST TOUCH  %s\nWASD move    SPACE jump    hold a direction while touching to steer    R reset" % [juggles, best, last_zone]
