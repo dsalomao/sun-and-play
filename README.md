@@ -26,7 +26,9 @@ stdout — headless runs and test output land there.
 | `R` | reset the ball above you |
 
 Contact is automatic: walk into the ball (or let it fall on you) and it comes off your
-feet, chest or head with a different arc. Hold a direction as you touch to steer it.
+feet, chest or head with a different arc. Hold a direction as you touch to steer it;
+with no direction held, it drifts about 1 m toward the net so you can follow it.
+The ball hovers over you until you press a move key or `Space`.
 
 ## Layout
 

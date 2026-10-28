@@ -38,6 +38,8 @@ func tick(delta: float) -> void:
 	pos.y = clampf(pos.y, -Rules.COURT_HALF_WIDTH - 1.0,
 			Rules.COURT_HALF_WIDTH + 1.0)
 
+	queue_redraw()
+
 
 ## Send the ball to `target`, arriving in `flight_time` seconds.
 func launch_to(target: Vector3, flight_time: float) -> void:
