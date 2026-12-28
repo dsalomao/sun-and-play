@@ -23,6 +23,7 @@ func _ready() -> void:
 	_test_drop()
 	_test_launch_accuracy()
 	_test_neutral_touch()
+	_test_chasing()
 	_test_sim_world()
 	_test_feeder()
 	_test_game_flow()
@@ -96,17 +97,65 @@ func _test_launch_accuracy() -> void:
 	_check(err < 0.02, "arrives within 2 cm (got %.1f cm)" % (err * 100.0))
 
 
+func _world_with_ball_overhead(spot: Vector3, seed_value: int) -> SimWorld:
+	var world := SimWorld.new()
+	world.rng.seed = seed_value
+	var player := PlayerSim.new()
+	player.pos = spot
+	world.players.append(player)
+	world.ball.pos = spot + Vector3(0.0, 0.0, 3.2)
+	return world
+
+
 func _test_neutral_touch() -> void:
 	print("--- neutral touch ---")
-	var player := PlayerSim.new()
-	var ball := BallSim.new()
-	ball.pos = player.pos + Vector3(0.0, 0.0, 1.72)
-	ball.launch_to(SimWorld.touch_target(player, PlayerIntent.new()), 1.05)
-	var start_x: float = ball.pos.x
-	for i in range(63):
-		ball.tick(DT)
-	var drift: float = ball.pos.x - start_x
-	_check(drift > 0.8 and drift < 1.2, "drifts 0.8-1.2 m toward the net (got %.2f)" % drift)
+	var idle := PlayerIntent.new()
+	# centre, net and corners: drift is mirrored at the edges
+	for spot: Vector3 in [Vector3(-3, 0, 0), Vector3(-0.05, 0, 0),
+			Vector3(-8, -4, 0), Vector3(-8, 4, 0), Vector3(-0.05, 4, 0)]:
+		var in_range := true
+		var in_court := true
+		var one_touch := true
+		for seed_value in range(50):
+			var world := _world_with_ball_overhead(spot, seed_value)
+			var target: Vector3 = world.touch_target(world.players[0], idle)
+			var drift: float = Vector2(target.x - spot.x, target.y - spot.y).length()
+			in_range = in_range and drift > Rules.NEUTRAL_DRIFT_MIN - 0.001 \
+					and drift < Rules.NEUTRAL_DRIFT_MAX + 0.001
+			in_court = in_court and target.x <= 0.0 and target.x >= -Rules.COURT_HALF_LENGTH \
+					and absf(target.y) <= Rules.COURT_HALF_WIDTH
+			var touches := [0]
+			world.touched.connect(func(_i: int, _zone: String) -> void: touches[0] += 1)
+			for i in range(180):
+				world.step(DT, [idle])
+			one_touch = one_touch and touches[0] == 1
+		_check(in_range, "drifts 1.0-1.8 m from %s" % spot)
+		_check(in_court, "stays on our half from %s" % spot)
+		_check(one_touch, "standing still gets one touch at %s" % spot)
+
+	var steered := PlayerIntent.new()
+	steered.move = Vector2(0.0, 1.0)
+	var aimed := _world_with_ball_overhead(Vector3(-3, 0, 0), 0)
+	_check(aimed.touch_target(aimed.players[0], steered).is_equal_approx(
+			Vector3(-3.0, Rules.STEERED_TOUCH_REACH, 0.12)), "a held direction is exact")
+
+
+## A player who simply runs under the ball at normal speed must be able to keep it up.
+func _test_chasing() -> void:
+	print("--- chasing the ball (60 s) ---")
+	var world := _world_with_ball_overhead(Vector3(-3, 0, 0), 1)
+	var streak := [0, 0]  # current, best
+	world.touched.connect(func(_i: int, _zone: String) -> void:
+		streak[0] += 1
+		streak[1] = maxi(streak[1], streak[0]))
+	world.ball_landed.connect(func() -> void: streak[0] = 0)
+	var idle := PlayerIntent.new()
+	var player: PlayerSim = world.players[0]
+	for i in range(3600):
+		var under := Vector3(world.ball.pos.x, world.ball.pos.y, player.pos.z)
+		player.pos = player.pos.move_toward(under, Rules.PLAYER_SPEED * DT)
+		world.step(DT, [idle])
+	_check(streak[1] >= 10, "sustains 10+ touches (got %d)" % streak[1])
 
 
 func _test_sim_world() -> void:
@@ -122,7 +171,7 @@ func _test_sim_world() -> void:
 	for i in range(9):  # TOUCH_COOLDOWN worth of ticks
 		world.step(DT, [idle])
 	_check(counts[0] == 1, "ball on the player gives exactly one touch (got %d)" % counts[0])
-	_check(world.ball.vel.x > 0.0, "the touch sends the ball toward the net")
+	_check(Vector2(world.ball.vel.x, world.ball.vel.y).length() > 0.5, "the touch sends the ball away")
 
 	var moving := PlayerIntent.new()
 	moving.move = Vector2(0.0, 1.0)

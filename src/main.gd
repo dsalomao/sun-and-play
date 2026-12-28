@@ -23,6 +23,7 @@ func _ready() -> void:
 	sim.touched.connect(_on_touched)
 	sim.ball_landed.connect(_on_ball_landed)
 	feeder.rng.randomize()
+	sim.rng.randomize()
 	field.sim = sim
 	label.add_theme_font_size_override("font_size", 22)
 	_reset_ball()

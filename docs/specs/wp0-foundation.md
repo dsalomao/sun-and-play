@@ -26,8 +26,8 @@ extend `RefCounted`, do not reference `Input`, `Node` or the scene tree, and use
 
 **R5 — Touch resolution lives in `SimWorld`.** On contact it calls `BallSim.launch_to`, sets the
 player cooldown, and emits `touched(player_index, zone)`. At most one touch per tick.
-Touch target: held direction × `Rules.STEERED_TOUCH_REACH`; no direction → toward the net ×
-`Rules.NEUTRAL_TOUCH_REACH`. Target height 0.12 m.
+Touch target: held direction × `Rules.STEERED_TOUCH_REACH`; no direction → a random
+direction, `NEUTRAL_DRIFT_MIN`–`NEUTRAL_DRIFT_MAX` away, mirrored to stay on our half. Target height 0.12 m.
 
 **R6 — Ball events.** `BallSim` exposes `landed` (true for the tick the ball arrives on the sand
 after being airborne). `SimWorld` emits `ball_landed` when it is set.
@@ -62,6 +62,7 @@ failure. Covers the criteria below.
 1. Ball time-scale removed (D3): the ball runs at real speed.
 2. The ball now arrives from the far side (Feeder) instead of hovering over the player, and a
    landing ends the current touch streak.
+3. A neutral touch drifts in a random direction, so standing still no longer keeps the ball up.
 
 ## Acceptance criteria
 
@@ -69,7 +70,8 @@ failure. Covers the criteria below.
 - [x] Projection: near baseline y ≈ 676.8, net x = 640 (±0.5).
 - [x] Drop test: no NaN, ball rests at `BALL_RADIUS`, ≥ 3 bounces in 10 s.
 - [x] `launch_to` error < 2 cm over a 1.4 s flight.
-- [x] Neutral touch drifts 0.8–1.2 m toward the net in its flight.
+- [x] Neutral touch drifts 1.0–1.8 m and stays on our half; standing still gets one touch, chasing
+      sustains 10+.
 - [x] All six InputMap actions exist.
 - [x] `SimWorld`: a ball dropped on the player produces exactly one `touched` within the cooldown
       window; `ball_landed` fires once per ground arrival.
