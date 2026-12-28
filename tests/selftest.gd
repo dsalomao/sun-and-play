@@ -38,6 +38,10 @@ func _ready() -> void:
 	_test_referee()
 	_test_score()
 	_test_match()
+	_test_predict()
+	_test_ai_judgement()
+	_test_ai_receives()
+	_test_ai_rallies()
 	_test_game_flow()
 
 	if failures > 0:
@@ -679,6 +683,145 @@ func _test_match() -> void:
 	_check(servers.size() == before, "nothing is served after the match")
 
 
+func _test_predict() -> void:
+	print("--- predicting the ball ---")
+	var exact := true
+	for vel: Vector3 in [Vector3(-6, 1, 8), Vector3(8, 0, 2), Vector3(0, 0, 0)]:  # the second hits the net
+		var ball := BallSim.new()
+		ball.pos = Vector3(-1.5, 0, 1.5)
+		ball.vel = vel
+		var path: PackedVector3Array = ball.predict(DT)
+		_check(ball.pos == Vector3(-1.5, 0, 1.5) and ball.vel == vel, "leaves the ball alone")
+		for p in path:
+			exact = exact and not ball.landed
+			ball.tick(DT)
+			exact = exact and p.is_equal_approx(ball.pos)
+		exact = exact and ball.landed
+	_check(exact, "matches the real flight tick by tick until it lands")
+
+
+## The computer at `spot` (as it sees it) and a ball played to `target` by the other side.
+func _ai_world(facing: float, target: Vector3, last_player: int) -> SimWorld:
+	var world := SimWorld.new()
+	world.players.append(PlayerSim.new(facing))
+	world.players.append(PlayerSim.new(-facing))
+	world.players[0].pos = Vector3(-Rules.AI_HOME_X * facing, 0, 0)
+	world.ball.pos = Vector3(4.0 * facing, 0, 1.2)
+	world.ball.launch_to(target * Vector3(facing, facing, 1), 1.5)
+	world.last_player = last_player
+	return world
+
+
+func _test_ai_judgement() -> void:
+	print("--- computer: what to play ---")
+	for facing: float in [1.0, -1.0]:
+		var side: String = "near" if facing > 0.0 else "far"
+		# [target, last player, touched?, what]
+		for case: Array in [[Vector3(-5, 2, 0.12), 1, true, "plays a ball coming in"],
+				[Vector3(-9.5, 0, 0.12), 1, false, "leaves a ball going long"],
+				[Vector3(-4, 5.2, 0.12), 1, false, "leaves a ball going wide"],
+				[Vector3(1.2, 0, 0.12), 1, false, "leaves a ball that stays on the other half"],
+				[Vector3(-5, 2, 0.12), 0, false, "does not touch its own saque"]]:
+			var touched := 0
+			for seed_value in range(10):
+				var world := _ai_world(facing, case[0], case[1])
+				var ai := AiController.new(0)
+				ai.rng.seed = seed_value
+				var seen := [0]
+				world.touched.connect(func(_i: int, _zone: String) -> void: seen[0] += 1)
+				while not world.ball.landed and seen[0] == 0:
+					world.step(DT, [ai.read(world, DT), _let_go()])
+				touched += seen[0]
+			_check(touched == (10 if case[2] else 0), "%s: %s (%d of 10)" % [side, case[3], touched])
+
+	var slow := _ai_world(1.0, Vector3(-7, 3, 0.12), 1)
+	var late := AiController.new(0)
+	var still := 0
+	while slow.players[0].pos.is_equal_approx(Vector3(-Rules.AI_HOME_X, 0, 0)):
+		slow.step(DT, [late.read(slow, DT), _let_go()])
+		still += 1
+	_check(absf(still * DT - float(late.level["reaction"])) < 0.04, "needs its reaction time (%.2f s)" % (still * DT))
+
+
+## The same 100 good saques for each level, received from the waiting position.
+func _test_ai_receives() -> void:
+	print("--- computer: receiving a saque ---")
+	var returned := {}
+	for level: String in Rules.AI_LEVELS:
+		returned[level] = 0
+		for seed_value in range(100):
+			var world := SimWorld.new()
+			world.players.append(PlayerSim.new(1.0))
+			world.players.append(PlayerSim.new(-1.0))
+			var server := AiController.new(0)
+			var ai := AiController.new(1)
+			server.rng.seed = seed_value
+			ai.rng.seed = 1000 + seed_value
+			ai.level = Rules.AI_LEVELS[level]
+			var over := [0]
+			world.ball_crossed.connect(func(wide: bool) -> void: over[0] += 100 if wide else 1)
+			world.begin_serve(0)
+			for i in range(600):
+				# the server serves and then only watches
+				var intent: PlayerIntent = server.read(world, DT) if world.server == 0 else _let_go()
+				world.step(DT, [intent, ai.read(world, DT)])
+				if world.ball.landed or over[0] >= 2:
+					break
+			if over[0] == 2:
+				returned[level] += 1
+	print("  returned over the net, of 100: ", returned)
+	_check(returned["medium"] >= 60, "medium returns most saques")
+	_check(returned["medium"] < 100, "but not all of them")
+	_check(returned["hard"] > returned["easy"], "hard returns more than easy")
+
+
+## Rallies between two computers: wins per side and how often the ball crossed the net.
+func _ai_rallies(count: int, near: String, far: String) -> Dictionary:
+	var result := {"wins": [0, 0], "crossings": [], "most_touches": 0, "legal": true}
+	for seed_value in range(count):
+		var game := Match.new()
+		var ais: Array = [AiController.new(0), AiController.new(1)]
+		ais[0].level = Rules.AI_LEVELS[near]
+		ais[1].level = Rules.AI_LEVELS[far]
+		var seen := {"crossings": 0, "last": -1, "touches": 0}
+		for i in range(2):
+			ais[i].rng.seed = seed_value * 2 + i
+		game.world.ball_crossed.connect(func(_wide: bool) -> void:
+			seen["crossings"] += 1
+			seen["touches"] = 0)
+		game.world.touched.connect(func(_i: int, _zone: String) -> void:
+			seen["touches"] += 1
+			result["most_touches"] = maxi(result["most_touches"], seen["touches"]))
+		game.start()
+		if seed_value % 2 == 1:
+			game._begin_serve(1)
+		for tick in range(60 * 60):
+			if game.state == Match.State.POINT:
+				break
+			var intents: Array = [ais[0].read(game.world, DT), ais[1].read(game.world, DT)]
+			for intent: PlayerIntent in intents:
+				result["legal"] = result["legal"] and intent.move.length() <= 1.001
+			game.step(DT, intents)
+		if game.state == Match.State.POINT:
+			result["wins"][game.referee.winner] += 1
+		result["crossings"].append(seen["crossings"])
+	result["crossings"].sort()
+	return result
+
+
+func _test_ai_rallies() -> void:
+	print("--- computer against computer ---")
+	var even: Dictionary = _ai_rallies(80, "medium", "medium")
+	var long: int = even["crossings"].filter(func(c: int) -> bool: return c >= 4).size()
+	_check(long >= 40, "most rallies cross the net 4+ times (%d of 80, median %d)" % [long, even["crossings"][40]])
+	_check(even["wins"][0] >= 20 and even["wins"][1] >= 20, "both sides win and lose points %s" % str(even["wins"]))
+	_check(even["most_touches"] <= Rules.AI_MAX_TOUCHES and even["most_touches"] > 1,
+			"settles some balls, never more than 3 touches (%d)" % even["most_touches"])
+	_check(even["legal"], "never runs faster than a player can")
+	var uneven: Dictionary = _ai_rallies(60, "easy", "hard")
+	_check(uneven["wins"][1] > uneven["wins"][0] * 2, "hard beats easy %s" % str(uneven["wins"]))
+
+
 func _run_until(main: Node, done: Callable, limit := 600) -> bool:
 	for i in range(limit):
 		if done.call():
@@ -708,6 +851,8 @@ func _test_game_flow() -> void:
 		main._physics_process(DT)
 	_check(sim.server == main.HUMAN and sim.ball.vel == Vector3.ZERO, "starts on our saque and waits")
 
+	main.computer.level = main.computer.level.duplicate()
+	main.computer.level["reaction"] = 99.0  # it watches our saques go by in this test
 	_hold_forward(main, 29)
 	_check(sim.server == -1 and main.touches == 0, "arrow serves; a saque is not a touch")
 	_run_until(main, decided)
@@ -723,7 +868,8 @@ func _test_game_flow() -> void:
 
 	_check(_run_until(main, func() -> bool: return sim.server == main.COMPUTER), "computer gets the ball")
 	_check(_run_until(main, func() -> bool: return sim.server == -1), "computer serves on its own")
-	sim.players[main.HUMAN].pos = Vector3(-8, 4, 0)
+	# out of the way of the saque, whichever side it goes to
+	sim.players[main.HUMAN].pos = Vector3(-8, -4 * signf(sim.ball.vel.y), 0)
 	_run_until(main, decided)
 	_check(game.score.points == [1, 2] and game.next_server == main.COMPUTER, "not received: it scores and serves again")
 

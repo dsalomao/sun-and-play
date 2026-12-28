@@ -34,7 +34,8 @@ src/
     match.gd            Match        SERVE -> RALLY -> POINT -> OVER; owns world, referee, score
   control/
     human_controller.gd HumanController   InputMap actions -> PlayerIntent
-    computer_server.gd  ComputerServer    TEMPORARY: random saque -> PlayerIntent (see §5)
+    computer_server.gd  ComputerServer    random saque -> PlayerIntent; used by AiController
+    ai_controller.gd    AiController      the opponent: reads the ball, runs, plays -> PlayerIntent
   view/                 reads sim state, draws with _draw()
     court_projection.gd CourtProjection   world -> screen (static)
     court_view.gd       CourtView    sand, lines, net
@@ -54,7 +55,7 @@ Dependency direction is one-way: `view → sim`, `control → sim`, `main → ev
 
 ```
 HumanController.read()  ─┐
-(AI later)               ├─> PlayerIntent ─> SimWorld.step(dt, intents)
+AiController.read()      ├─> PlayerIntent ─> SimWorld.step(dt, intents)
                          ┘                    ├─ PlayerSim.step(intent, dt)
                                               ├─ BallSim.tick(dt)
                                               ├─ Passe fires + contact -> BallSim.launch_to(...)
@@ -76,6 +77,7 @@ FieldView._process -> queue_redraw -> draws from SimWorld state
 | D6 | Contact is a **manual passe** (hold to charge, release at the ball), one module for touch, pass and attack | 2026-12-28 | Replaces auto-contact (FOOTVOLLEY.md §5, §9 B). Spec: [passe.md](specs/passe.md). |
 | D7 | A **saque reuses the passe's direction and strength**, for human and computer alike; replaces the Feeder of D4 | 2026-12-28 | One mechanic to learn and tune. Spec: [saque.md](specs/saque.md). |
 | D8 | WP2 is split: **net, faults and scoring**, then the opponent AI (WP3), then the second player and swap | 2026-12-28 | Points come first, then someone to play them against. |
+| D9 | The computer **plays through `PlayerIntent` and the same passe**, with no hidden help; difficulty is numbers in `Rules.AI_LEVELS` | 2026-12-28 | It can be beaten the way a person can. Spec: [opponent-ai.md](specs/opponent-ai.md). |
 
 ## 4. Work packages
 
@@ -84,7 +86,7 @@ FieldView._process -> queue_redraw -> draws from SimWorld state
 | WP0 | Foundation refactor + Feeder stand-in | 6–8 | [wp0-foundation.md](specs/wp0-foundation.md) | Behaviour preserved, layers split, asserting self-test green |
 | WP1 | gdUnit4 + CI | 3–4 | _to write_ | CI green on `develop`; `predict_landing` tested against the integrator |
 | WP2 | v0.2 rally loop: swept net collision, in/out, serve, 2 players + swap, scoring, `Match` FSM | 8–10 | [net-faults-scoring.md](specs/net-faults-scoring.md) (done but for the second player + swap) | A point can be played against nobody |
-| WP3 | v0.3 opponent AI: perception, claim, chase, target choice, difficulty dials | 10–12 | _to write_ | 4+ exchange rallies; AI wins and loses points |
+| WP3 | v0.3 opponent AI: perception, chase, target choice, difficulty dials (claim moves to WP4, it needs a partner) | 10–12 | [opponent-ai.md](specs/opponent-ai.md) | 4+ exchange rallies; AI wins and loses points |
 | WP4 | v0.4 partner AI: roles, positioning, swap policy | 10–12 | _to write_ | Partner stops being an obstacle |
 | WP5 | v0.5 depth: 3-touch rule (`Team`), spike, block, touch types as data | 12–15 | _to write_ | receive → set → spike is playable |
 | WP6 | v0.6 product: menus, audio, art, feel, settings, export, playtests | 40–80 | _to write_ | A stranger plays 10 minutes unprompted |
@@ -96,8 +98,6 @@ WP0–WP5 ≈ 50–60 h. Specs for later packages are written when the previous 
 - **Launch solver error ≈ 1.1 cm** (continuous equations vs discrete integrator). Acceptable for
   gameplay; AI aiming (WP3) must tolerate it, or the integrator becomes semi-analytic.
 - **`predict_landing` must model horizontal drag.** The closed form in FOOTVOLLEY.md §4 assumes none.
-  WP1 implements it by stepping the real integrator and tests it against the real ball.
-- **ComputerServer is throwaway.** The computer can only serve; it does not play the ball. It is
-  replaced by the opponent AI in WP3.
+  Done in WP3: `BallSim.predict()` steps the real integrator and is tested against the real ball.
 - **The net stops low shots, but the aim marker does not know it.** A saque or passe aimed just past the
   net can hit it.

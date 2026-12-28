@@ -1,8 +1,8 @@
 # Footvolley
 
 A 2v2 footvolley game in Godot 4 — being built in public, one playable rung at a time.
-**Project version: 0.1.0. Current state: v0.1**, the contact prototype, plus the net, faults and scoring of v0.2.
-The computer only serves for now.
+**Project version: 0.1.0. Current state: v0.1**, the contact prototype, plus the net, faults and scoring of v0.2
+and the computer opponent of v0.3. One player per side for now.
 
 ![v0.1 court](docs/v0.1-court.png)
 
@@ -34,7 +34,12 @@ it off the head, late off the feet. The charge only counts in full if you are ri
 You start with the saque: `A` / `D` pick the spot on the end line, then hold an arrow for direction
 and strength and let go. Up is straight, a diagonal is angled, a sideways arrow alone is wider. If
 the ball lands in on the far half you serve again; otherwise the computer serves, drawing its own
-direction and strength. The computer does not play the ball yet.
+direction and strength.
+
+The computer (red) chases the ball, sometimes settles it first, and returns it to where you are not.
+While it charges, its marker shows where the ball is going. A yellow arrow at the top of the screen
+follows a ball that is too high to see. It misjudges things like anyone does; how
+much is `AI_LEVEL` in `src/rules.gd`: `easy`, `medium` or `hard`.
 
 Every rally is a point: land the ball in on the far half to win it. You lose it if the ball drops on
 your half, goes out, passes outside the posts, or hits the net and falls back. Clipping the net and
@@ -50,7 +55,7 @@ main.tscn              Main / Field / HUD
 src/rules.gd           every tunable number, in one place
 src/sim/               pure logic, no nodes: BallSim, PlayerSim, Passe, Serve, SimWorld, PlayerIntent,
                        Referee, MatchScore, Match
-src/control/           HumanController, ComputerServer -> PlayerIntent
+src/control/           HumanController, AiController (with ComputerServer for its saque) -> PlayerIntent
 src/view/              read-only drawing: CourtProjection, CourtView, BallView, PlayerView, PasseView, FieldView
 src/main.gd            wiring and HUD
 tests/selftest.tscn    headless asserting test
@@ -74,8 +79,8 @@ godot_console --headless --path . res://tests/selftest.tscn
 ```
 
 Asserts the projection, ball physics, launch accuracy (within 2 cm), input actions, touch
-resolution, the passe, the saque from both sides, the net, faults, score, and the game flow. Exits non-zero on any failure.
+resolution, the passe, the saque from both sides, the net, faults, score, the computer player (including whole rallies), and the game flow. Exits non-zero on any failure.
 
 ## Next
 
-The opponent AI (WP3), then the second player and swap. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §4.
+The second player and swap. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §4.

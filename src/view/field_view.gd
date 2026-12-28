@@ -38,3 +38,4 @@ func _draw() -> void:
 			_:
 				PlayerView.draw(self, sim.players[int(item[1])])
 				PasseView.draw_charge(self, sim.players[int(item[1])])
+	BallView.draw_above_screen(self, sim.ball)
