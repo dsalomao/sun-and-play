@@ -29,6 +29,9 @@ src/
     player_intent.gd    PlayerIntent what a controller wants this tick
     sim_world.gd        SimWorld     one clock: steps players + ball, resolves touches, emits events
     serve.gd            Serve        saque: direction + strength -> landing spot
+    referee.gd          Referee      what happened -> who won the rally, and why
+    match_score.gd      MatchScore   points, sets, match
+    match.gd            Match        SERVE -> RALLY -> POINT -> OVER; owns world, referee, score
   control/
     human_controller.gd HumanController   InputMap actions -> PlayerIntent
     computer_server.gd  ComputerServer    TEMPORARY: random saque -> PlayerIntent (see §5)
@@ -39,7 +42,7 @@ src/
     player_view.gd      PlayerView   body + shadow
     passe_view.gd       PasseView    charge bar + landing marker
     field_view.gd       FieldView    the one node: draws ground, then actors sorted by depth
-  main.gd               game flow + HUD (becomes Match in WP2)
+  main.gd               wires controllers, Match and views; HUD
 tests/                  headless tests
 docs/                   specs and decisions
 ```
@@ -55,8 +58,9 @@ HumanController.read()  ─┐
                          ┘                    ├─ PlayerSim.step(intent, dt)
                                               ├─ BallSim.tick(dt)
                                               ├─ Passe fires + contact -> BallSim.launch_to(...)
-                                              └─ emits served / touched / ball_landed
-main.gd listens to SimWorld signals (score, HUD, who serves)
+                                              └─ emits served / touched / ball_hit_net / ball_crossed / ball_landed
+Match passes those to Referee, scores the rally and decides who serves
+main.gd listens to Match and SimWorld signals (HUD)
 FieldView._process -> queue_redraw -> draws from SimWorld state
 ```
 
@@ -71,6 +75,7 @@ FieldView._process -> queue_redraw -> draws from SimWorld state
 | D5 | Gitflow: `main` ← `develop` ← `feature/*` / `bugfix/*` | 2026-10-28 | Project standard. |
 | D6 | Contact is a **manual passe** (hold to charge, release at the ball), one module for touch, pass and attack | 2026-12-28 | Replaces auto-contact (FOOTVOLLEY.md §5, §9 B). Spec: [passe.md](specs/passe.md). |
 | D7 | A **saque reuses the passe's direction and strength**, for human and computer alike; replaces the Feeder of D4 | 2026-12-28 | One mechanic to learn and tune. Spec: [saque.md](specs/saque.md). |
+| D8 | WP2 is split: **net, faults and scoring**, then the opponent AI (WP3), then the second player and swap | 2026-12-28 | Points come first, then someone to play them against. |
 
 ## 4. Work packages
 
@@ -78,7 +83,7 @@ FieldView._process -> queue_redraw -> draws from SimWorld state
 |---|---|---|---|---|
 | WP0 | Foundation refactor + Feeder stand-in | 6–8 | [wp0-foundation.md](specs/wp0-foundation.md) | Behaviour preserved, layers split, asserting self-test green |
 | WP1 | gdUnit4 + CI | 3–4 | _to write_ | CI green on `develop`; `predict_landing` tested against the integrator |
-| WP2 | v0.2 rally loop: swept net collision, in/out, serve, 2 players + swap, scoring, `Match` FSM | 8–10 | _to write_ | A point can be played against nobody |
+| WP2 | v0.2 rally loop: swept net collision, in/out, serve, 2 players + swap, scoring, `Match` FSM | 8–10 | [net-faults-scoring.md](specs/net-faults-scoring.md) (done but for the second player + swap) | A point can be played against nobody |
 | WP3 | v0.3 opponent AI: perception, claim, chase, target choice, difficulty dials | 10–12 | _to write_ | 4+ exchange rallies; AI wins and loses points |
 | WP4 | v0.4 partner AI: roles, positioning, swap policy | 10–12 | _to write_ | Partner stops being an obstacle |
 | WP5 | v0.5 depth: 3-touch rule (`Team`), spike, block, touch types as data | 12–15 | _to write_ | receive → set → spike is playable |
@@ -92,7 +97,7 @@ WP0–WP5 ≈ 50–60 h. Specs for later packages are written when the previous 
   gameplay; AI aiming (WP3) must tolerate it, or the integrator becomes semi-analytic.
 - **`predict_landing` must model horizontal drag.** The closed form in FOOTVOLLEY.md §4 assumes none.
   WP1 implements it by stepping the real integrator and tests it against the real ball.
-- **Ball is clamped inside the world** (`BallSim.tick`). WP2 replaces the clamp with in/out events.
 - **ComputerServer is throwaway.** The computer can only serve; it does not play the ball. It is
   replaced by the opponent AI in WP3.
-- **Swept net check** (FOOTVOLLEY.md §10 risk 4) is the highest-risk item in WP2.
+- **The net stops low shots, but the aim marker does not know it.** A saque or passe aimed just past the
+  net can hit it.
