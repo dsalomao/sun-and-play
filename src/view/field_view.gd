@@ -18,6 +18,8 @@ func _draw() -> void:
 		return
 
 	CourtView.draw_ground(self)
+	for player in sim.players:
+		PasseView.draw_aim(self, player)
 
 	# [x, id] pairs; far (large x) first
 	var items: Array = [[0.0, NET], [sim.ball.pos.x, BALL]]
@@ -33,3 +35,4 @@ func _draw() -> void:
 				BallView.draw(self, sim.ball)
 			_:
 				PlayerView.draw(self, sim.players[int(item[1])])
+				PasseView.draw_charge(self, sim.players[int(item[1])])

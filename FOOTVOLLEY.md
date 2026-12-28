@@ -119,6 +119,9 @@ looks unfair, slow it down.
 
 ## 5. Control scheme
 
+> **Superseded 2026-12-28** by the manual passe: [docs/specs/passe.md](docs/specs/passe.md).
+> Kept for the reasoning.
+
 Recommended: **auto-contact with directional intent.**
 
 - Move the active player in the court plane (WASD / left stick).
@@ -228,7 +231,8 @@ axis, so in/out becomes guesswork) and over full 3D (3× the work, not viable as
 The simulation stays 3D (§3), so a later renderer swap touches `court.gd`'s projection and nothing
 else.
 
-**B. Contact — auto-contact with directional aim.** Chosen over a timing button: the skill lives in
+**B. Contact — auto-contact with directional aim.** *(Changed 2026-12-28 to a manual passe, see
+[docs/specs/passe.md](docs/specs/passe.md).)* Chosen over a timing button: the skill lives in
 positioning and anticipation, which is what footvolley actually rewards, and it keeps the 3-touch
 structure about intent rather than reflexes.
 

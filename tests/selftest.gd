@@ -22,7 +22,11 @@ func _ready() -> void:
 	_test_projection()
 	_test_drop()
 	_test_launch_accuracy()
-	_test_neutral_touch()
+	_test_neutral_passe()
+	_test_passe_button()
+	_test_passe_aim()
+	_test_passe_strength()
+	_test_passe_arrows()
 	_test_chasing()
 	_test_sim_world()
 	_test_feeder()
@@ -47,7 +51,8 @@ func _test_scene() -> void:
 
 func _test_input_map() -> void:
 	print("--- input map ---")
-	for action in ["move_forward", "move_back", "move_left", "move_right", "jump", "reset_ball"]:
+	for action in ["move_forward", "move_back", "move_left", "move_right", "jump", "reset_ball",
+			"passe_forward", "passe_back", "passe_left", "passe_right"]:
 		_check(InputMap.has_action(action), "action %s exists" % action)
 
 
@@ -107,37 +112,187 @@ func _world_with_ball_overhead(spot: Vector3, seed_value: int) -> SimWorld:
 	return world
 
 
-func _test_neutral_touch() -> void:
-	print("--- neutral touch ---")
-	var idle := PlayerIntent.new()
+func _press(aim := Vector2.ZERO) -> PlayerIntent:
+	var intent := PlayerIntent.new()
+	intent.passe = true
+	intent.aim = aim
+	return intent
+
+
+func _let_go(aim := Vector2.ZERO) -> PlayerIntent:
+	var intent := PlayerIntent.new()
+	intent.aim = aim
+	return intent
+
+
+## Charge for `ticks` with the ball parked at `offset` from the player's chest, then
+## release. Returns the world right after the release tick.
+func _passe_world(ticks: int, aim: Vector2, offset := Vector3.ZERO) -> SimWorld:
+	var world := _world_with_ball_overhead(Vector3(-5, 0, 0), 0)
+	for i in range(ticks):
+		world.ball.vel = Vector3.ZERO
+		world.step(DT, [_press(aim)])
+	world.ball.pos = world.players[0].pos + Vector3(0.0, 0.0, 1.15) + offset
+	world.ball.vel = Vector3.ZERO
+	world.step(DT, [_let_go(aim)])
+	return world
+
+
+## Where the ball lands, relative to the player.
+func _landing_offset(world: SimWorld) -> Vector2:
+	for i in range(240):
+		world.ball.tick(DT)
+		if world.ball.landed:
+			break
+	var d: Vector3 = world.ball.pos - world.players[0].pos
+	return Vector2(d.x, d.y)
+
+
+func _test_neutral_passe() -> void:
+	print("--- passe with no direction ---")
 	# centre, net and corners: drift is mirrored at the edges
 	for spot: Vector3 in [Vector3(-3, 0, 0), Vector3(-0.05, 0, 0),
 			Vector3(-8, -4, 0), Vector3(-8, 4, 0), Vector3(-0.05, 4, 0)]:
 		var in_range := true
 		var in_court := true
-		var one_touch := true
+		var rng := RandomNumberGenerator.new()
 		for seed_value in range(50):
-			var world := _world_with_ball_overhead(spot, seed_value)
-			var target: Vector3 = world.touch_target(world.players[0], idle)
+			rng.seed = seed_value
+			var target: Vector3 = Passe.target(spot, Vector2.ZERO, 1.0, rng)
 			var drift: float = Vector2(target.x - spot.x, target.y - spot.y).length()
 			in_range = in_range and drift > Rules.NEUTRAL_DRIFT_MIN - 0.001 \
 					and drift < Rules.NEUTRAL_DRIFT_MAX + 0.001
 			in_court = in_court and target.x <= 0.0 and target.x >= -Rules.COURT_HALF_LENGTH \
 					and absf(target.y) <= Rules.COURT_HALF_WIDTH
-			var touches := [0]
-			world.touched.connect(func(_i: int, _zone: String) -> void: touches[0] += 1)
-			for i in range(180):
-				world.step(DT, [idle])
-			one_touch = one_touch and touches[0] == 1
 		_check(in_range, "drifts 1.0-1.8 m from %s" % spot)
 		_check(in_court, "stays on our half from %s" % spot)
-		_check(one_touch, "standing still gets one touch at %s" % spot)
 
-	var steered := PlayerIntent.new()
-	steered.move = Vector2(0.0, 1.0)
-	var aimed := _world_with_ball_overhead(Vector3(-3, 0, 0), 0)
-	_check(aimed.touch_target(aimed.players[0], steered).is_equal_approx(
-			Vector3(-3.0, Rules.STEERED_TOUCH_REACH, 0.12)), "a held direction is exact")
+
+func _test_passe_button() -> void:
+	print("--- passe button ---")
+	var touches := [0]
+	var count := func(_i: int, _zone: String) -> void: touches[0] += 1
+
+	var idle_world := _world_with_ball_overhead(Vector3(-3, 0, 0), 0)
+	idle_world.touched.connect(count)
+	for i in range(180):
+		idle_world.step(DT, [_let_go()])
+	_check(touches[0] == 0, "no button, no touch")
+
+	var held := _world_with_ball_overhead(Vector3(-3, 0, 0), 0)
+	held.touched.connect(count)
+	for i in range(180):
+		held.step(DT, [_press()])
+	_check(touches[0] == 0, "holding without releasing does not touch the ball")
+
+	# release `early` ticks before the ball enters reach
+	for case: Array in [[4, 1, "released just before the ball arrives still fires"],
+			[20, 0, "released far too early misses"]]:
+		touches[0] = 0
+		var world := _world_with_ball_overhead(Vector3(-3, 0, 0), 0)
+		world.touched.connect(count)
+		var probe := BallSim.new()
+		probe.pos = world.ball.pos
+		var arrival := 0
+		while not world.players[0].contact(probe.pos)["hit"]:
+			probe.tick(DT)
+			arrival += 1
+		for i in range(120):
+			var early: bool = i < arrival - int(case[0])
+			world.step(DT, [_press() if early else _let_go()])
+		_check(touches[0] == int(case[1]), "%s (touches %d)" % [case[2], touches[0]])
+
+	var fired := _passe_world(30, Vector2(1, 0))
+	_check(fired.players[0].passe.charge == 0.0 and not fired.players[0].passe.can_fire(),
+			"a passe spends the charge")
+
+
+func _test_passe_aim() -> void:
+	print("--- passe direction ---")
+	for aim: Vector2 in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1),
+			Vector2(1, 1), Vector2(1, -1)]:
+		var landed: Vector2 = _landing_offset(_passe_world(1, aim))
+		_check(landed.normalized().dot(aim.normalized()) > 0.999, "lands toward %s" % aim)
+
+	# the direction is read at the passe, not when the charge began, and running does not steer
+	var world := _world_with_ball_overhead(Vector3(-5, 0, 0), 0)
+	world.step(DT, [_press(Vector2(0, 1))])
+	world.ball.pos = world.players[0].pos + Vector3(0.0, 0.0, 1.15)
+	world.ball.vel = Vector3.ZERO
+	var last := _let_go(Vector2(1, 0))
+	last.move = Vector2(0, -1)
+	world.step(DT, [last])
+	_check(_landing_offset(world).normalized().x > 0.99, "arrows at the moment of the passe decide")
+
+	# button released first, arrow let go a tick later, ball arrives after both
+	world = _world_with_ball_overhead(Vector3(-5, 0, 0), 0)
+	world.step(DT, [_press(Vector2(1, 0))])
+	world.step(DT, [_let_go(Vector2(1, 0))])
+	world.ball.pos = world.players[0].pos + Vector3(0.0, 0.0, 1.15)
+	world.ball.vel = Vector3.ZERO
+	world.step(DT, [_let_go()])
+	_check(_landing_offset(world).x > 2.0, "arrow released with the button is remembered")
+
+
+func _test_passe_strength() -> void:
+	print("--- passe strength ---")
+	var forward := Vector2(1, 0)
+	var tap: float = _landing_offset(_passe_world(1, forward)).x
+	var half: float = _landing_offset(_passe_world(24, forward)).x
+	var full: float = _landing_offset(_passe_world(48, forward)).x
+	var over: float = _landing_offset(_passe_world(120, forward)).x
+	_check(absf(tap - Rules.PASSE_DISTANCE_MIN) < 0.3, "a tap is short (%.1f m)" % tap)
+	_check(half > tap + 2.0 and full > half + 2.0, "longer hold, longer passe (%.1f, %.1f m)" % [half, full])
+	_check(absf(full - Rules.PASSE_DISTANCE_MAX) < 0.3 and absf(over - full) < 0.1, "charge caps at full")
+
+	var near := _passe_world(48, forward, Vector3(0.0, 0.2, 0.0)).players[0].passe
+	var off := _passe_world(48, forward, Vector3(0.0, 0.475, 0.0)).players[0].passe
+	var edge := _passe_world(48, forward, Vector3(0.0, 0.70, 0.0)).players[0].passe
+	_check(near.last_strength > 0.99, "well positioned keeps the whole charge")
+	_check(absf(off.last_strength - 0.5) < 0.05, "half off position keeps half (%.2f)" % off.last_strength)
+	_check(edge.last_strength < 0.01, "at the edge of reach the charge is lost")
+
+
+## The keyboard scheme, through HumanController: one entry in `script` per tick, each
+## a list of arrows held. The ball sits on the player's chest from the last entry on.
+func _arrow_landing(script: Array) -> Vector2:
+	var world := _world_with_ball_overhead(Vector3(-5, 0, 0), 0)
+	var human := HumanController.new()
+	for i in range(script.size()):
+		for action in ["passe_forward", "passe_back", "passe_left", "passe_right"]:
+			if action in script[i]:
+				Input.action_press(action)
+			else:
+				Input.action_release(action)
+		world.ball.vel = Vector3.ZERO
+		if i == script.size() - 1:
+			world.ball.pos = world.players[0].pos + Vector3(0.0, 0.0, 1.15)
+		world.step(DT, [human.read()])
+	return _landing_offset(world)
+
+
+func _held(arrows: Array, ticks: int) -> Array:
+	var script: Array = []
+	for i in range(ticks):
+		script.append(arrows)
+	return script
+
+
+func _test_passe_arrows() -> void:
+	print("--- arrows are the passe buttons ---")
+	var up := ["passe_forward"]
+	var up_right := ["passe_forward", "passe_right"]
+	var tap: Vector2 = _arrow_landing(_held(up, 3) + [[]])
+	var full: Vector2 = _arrow_landing(_held(up, 50) + [[]])
+	_check(tap.x > 2.3 and tap.x < 3.2 and absf(tap.y) < 0.01, "tapping up is a short forward passe")
+	_check(absf(full.x - Rules.PASSE_DISTANCE_MAX) < 0.3 and absf(full.y) < 0.01,
+			"holding up is a long forward passe")
+	var turned: Vector2 = _arrow_landing(_held(up, 30) + _held(["passe_left"], 10) + [[]])
+	_check(turned.y < -4.9 and absf(turned.x) < 0.01, "last arrow held decides, charge carries over")  # clamped 1 m outside the line
+	var diagonal: Vector2 = _arrow_landing(_held(up_right, 20) + _held(up, 3) + [[]])
+	_check(absf(diagonal.x - diagonal.y) < 0.05, "arrows released 3 ticks apart stay diagonal")
+	var straight: Vector2 = _arrow_landing(_held(up_right, 20) + _held(up, 10) + [[]])
+	_check(absf(straight.y) < 0.01, "keeping one arrow held turns the passe straight")
 
 
 ## A player who simply runs under the ball at normal speed must be able to keep it up.
@@ -149,12 +304,13 @@ func _test_chasing() -> void:
 		streak[0] += 1
 		streak[1] = maxi(streak[1], streak[0]))
 	world.ball_landed.connect(func() -> void: streak[0] = 0)
-	var idle := PlayerIntent.new()
 	var player: PlayerSim = world.players[0]
 	for i in range(3600):
 		var under := Vector3(world.ball.pos.x, world.ball.pos.y, player.pos.z)
 		player.pos = player.pos.move_toward(under, Rules.PLAYER_SPEED * DT)
-		world.step(DT, [idle])
+		# charge while the ball is up, let go as it drops to the head
+		var ready: bool = world.ball.vel.z < 0.0 and world.ball.pos.z < 2.2
+		world.step(DT, [_let_go() if ready else _press()])
 	_check(streak[1] >= 10, "sustains 10+ touches (got %d)" % streak[1])
 
 
@@ -168,8 +324,8 @@ func _test_sim_world() -> void:
 
 	var idle := PlayerIntent.new()
 	world.ball.pos = world.players[0].pos + Vector3(0.0, 0.0, 1.15)
-	for i in range(9):  # TOUCH_COOLDOWN worth of ticks
-		world.step(DT, [idle])
+	for i in range(9):  # TOUCH_COOLDOWN worth of ticks, mashing the button
+		world.step(DT, [_press() if i % 2 == 0 else _let_go()])
 	_check(counts[0] == 1, "ball on the player gives exactly one touch (got %d)" % counts[0])
 	_check(Vector2(world.ball.vel.x, world.ball.vel.y).length() > 0.5, "the touch sends the ball away")
 
@@ -253,6 +409,17 @@ func _test_game_flow() -> void:
 		nan = nan or is_nan(ball.pos.x) or is_nan(ball.pos.z)
 	_check(not nan, "no NaN over 20 s")
 	_check(feeds >= 2, "ball is fed again after it dies (feeds: %d)" % feeds)
+
+	# a passe over the net is seen landing before the next feed, and keeps the count
+	main.juggles = 3
+	main.feed_timer = -1.0
+	ball.pos = Vector3(-1.0, 0.0, 2.0)
+	ball.launch_to(Vector3(5.0, 0.0, 0.12), 1.3)
+	for i in range(90):
+		main._physics_process(DT)
+		if ball.landed:
+			break
+	_check(ball.landed and ball.pos.x > 4.5 and main.juggles == 3, "a passe over the net lands and counts")
 
 	main._reset_ball()
 	_check(main.waiting and main.juggles == 0, "reset returns to waiting")

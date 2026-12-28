@@ -21,15 +21,17 @@ stdout — headless runs and test output land there.
 
 | Key | Action |
 |---|---|
-| `W` `A` `S` `D` | move — also aims your next touch in the direction you hold |
+| `W` `A` `S` `D` | move |
+| Arrows | passe: hold to charge in that direction, release when the ball reaches you |
 | `Space` | jump |
 | `R` | back to the waiting state |
 
-Contact is automatic: walk into the ball (or let it fall on you) and it comes off your
-feet, chest or head with a different arc. Hold a direction as you touch to steer it
-exactly; with no direction held, it drifts 1.0–1.8 m in a random direction, so you have to chase it.
-The ball waits on the far side until you press a move key or `Space`, then a stand-in
-opponent throws a random pass at you. It throws another when the ball lands or crosses the net.
+You have to play the ball yourself. Run to it holding an arrow; the longer you hold, the further
+the passe goes, and the marker on the sand shows where. Let go as the ball reaches you: early plays
+it off the head, late off the feet. The charge only counts in full if you are right under the ball.
+
+The ball waits on the far side until you press any control, then a stand-in opponent throws it at
+you. It throws another each time the ball lands.
 
 ## Layout
 
@@ -39,9 +41,9 @@ Details and rationale: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Specs: [doc
 project.godot          renderer, window, input actions
 main.tscn              Main / Field / HUD
 src/rules.gd           every tunable number, in one place
-src/sim/               pure logic, no nodes: BallSim, PlayerSim, SimWorld, PlayerIntent, Feeder
+src/sim/               pure logic, no nodes: BallSim, PlayerSim, Passe, SimWorld, PlayerIntent, Feeder
 src/control/           HumanController: InputMap -> PlayerIntent
-src/view/              read-only drawing: CourtProjection, CourtView, BallView, PlayerView, FieldView
+src/view/              read-only drawing: CourtProjection, CourtView, BallView, PlayerView, PasseView, FieldView
 src/main.gd            game flow and HUD
 tests/selftest.tscn    headless asserting test
 ```
