@@ -1,0 +1,35 @@
+class_name FieldView
+extends Node2D
+## The one drawing node. Ground first, then the net, ball and players sorted by
+## depth so anything nearer the camera paints over anything further away.
+
+const NET := -1
+const BALL := -2
+
+var sim: SimWorld = null
+
+
+func _process(_delta: float) -> void:
+	queue_redraw()
+
+
+func _draw() -> void:
+	if sim == null:
+		return
+
+	CourtView.draw_ground(self)
+
+	# [x, id] pairs; far (large x) first
+	var items: Array = [[0.0, NET], [sim.ball.pos.x, BALL]]
+	for i in sim.players.size():
+		items.append([sim.players[i].pos.x, i])
+	items.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+
+	for item in items:
+		match int(item[1]):
+			NET:
+				CourtView.draw_net(self)
+			BALL:
+				BallView.draw(self, sim.ball)
+			_:
+				PlayerView.draw(self, sim.players[int(item[1])])

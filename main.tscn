@@ -1,21 +1,13 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene format=3 uid="uid://cdllu1nuxv7xv"]
 
 [ext_resource type="Script" path="res://src/main.gd" id="1_main"]
-[ext_resource type="Script" path="res://src/court.gd" id="2_court"]
-[ext_resource type="Script" path="res://src/ball.gd" id="3_ball"]
-[ext_resource type="Script" path="res://src/player.gd" id="4_player"]
+[ext_resource type="Script" path="res://src/view/field_view.gd" id="2_field"]
 
 [node name="Main" type="Node2D"]
 script = ExtResource("1_main")
 
-[node name="Court" type="Node2D" parent="."]
-script = ExtResource("2_court")
-
-[node name="Ball" type="Node2D" parent="."]
-script = ExtResource("3_ball")
-
-[node name="Player" type="Node2D" parent="."]
-script = ExtResource("4_player")
+[node name="Field" type="Node2D" parent="."]
+script = ExtResource("2_field")
 
 [node name="HUD" type="CanvasLayer" parent="."]
 

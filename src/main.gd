@@ -1,78 +1,95 @@
 extends Node2D
-## v0.1 harness: wire the pieces up and count juggles. No rules, no AI, no scoring.
+## Game flow and HUD. Becomes the Match state machine in WP2.
+## Waits for the first input, then the Feeder (temporary opponent) throws passes.
 
-@onready var court: Node2D = $Court
-@onready var ball: Node2D = $Ball
-@onready var player: Node2D = $Player
+@onready var field: FieldView = $Field
 @onready var label: Label = $HUD/Label
+
+var sim := SimWorld.new()
+var feeder := Feeder.new()
+var human := HumanController.new()
 
 var juggles := 0
 var best := 0
 var last_zone := "-"
 var waiting := true
+var feed_timer := -1.0  # < 0 means no feed pending
+
+var _intents: Array = []
 
 
 func _ready() -> void:
-	ball.court = court
-	player.court = court
+	sim.players.append(PlayerSim.new())
+	sim.touched.connect(_on_touched)
+	sim.ball_landed.connect(_on_ball_landed)
+	feeder.rng.randomize()
+	sim.rng.randomize()
+	field.sim = sim
 	label.add_theme_font_size_override("font_size", 22)
 	_reset_ball()
-	_update_label()
 
 
-## Drop the ball straight onto the player — the first touch should be automatic,
-## so the first thing you feel is contact, not a walk across the sand.
+## Park the ball on the far side and wait, so nothing moves until the player is ready.
 func _reset_ball() -> void:
-	ball.pos = player.pos + Vector3(0.0, 0.0, 3.0)
-	ball.vel = Vector3.ZERO
+	sim.ball.pos = Vector3(5.0, 0.0, 2.0)
+	sim.ball.vel = Vector3.ZERO
 	juggles = 0
 	last_zone = "-"
 	waiting = true
+	feed_timer = -1.0
 	_update_label()
 
 
-func touch_target() -> Vector3:
-	var direction: Vector3 = player.aim()
-	var reach: float = Rules.STEERED_TOUCH_REACH
-	if direction.is_zero_approx():
-		direction = Vector3.RIGHT
-		reach = Rules.NEUTRAL_TOUCH_REACH
-
-	return Vector3(player.pos.x + direction.x * reach,
-			player.pos.y + direction.y * reach, 0.12)
-
-
 func _physics_process(delta: float) -> void:
-	player.tick(delta)
+	var intent: PlayerIntent = human.read()
+	_intents.resize(1)
+	_intents[0] = intent
 
-	# the ball hovers until the player makes their first input
 	if waiting:
-		if not player.aim().is_zero_approx() or Input.is_key_pressed(KEY_SPACE):
+		sim.players[0].step(intent, delta)
+		if intent.has_input():
 			waiting = false
+			_feed()
 			_update_label()
 		return
 
-	ball.tick(delta * Rules.BALL_TIME_SCALE)
+	sim.step(delta, _intents)
 
-	if player.cooldown <= 0.0:
-		var c: Dictionary = player.contact(ball.pos)
-		if c["hit"]:
-			ball.launch_to(touch_target(), float(c["flight"]))
-			player.cooldown = Rules.TOUCH_COOLDOWN
-			juggles += 1
-			best = maxi(best, juggles)
-			last_zone = String(c["zone"])
-			_update_label()
+	# the "opponent" plays it back once the ball has crossed the net
+	if feed_timer < 0.0 and sim.ball.pos.x > Rules.FEED_RETURN_X:
+		feed_timer = Rules.FEED_DELAY
+	if feed_timer >= 0.0:
+		feed_timer -= delta
+		if feed_timer < 0.0:
+			_feed()
+
+
+func _feed() -> void:
+	feed_timer = -1.0
+	feeder.feed(sim.ball, sim.players[0].pos)
+
+
+func _on_touched(_player_index: int, zone: String) -> void:
+	juggles += 1
+	best = maxi(best, juggles)
+	last_zone = zone
+	_update_label()
+
+
+func _on_ball_landed() -> void:
+	juggles = 0
+	if feed_timer < 0.0:
+		feed_timer = Rules.FEED_DELAY
+	_update_label()
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_R:
-			_reset_ball()
+	if event.is_action_pressed("reset_ball"):
+		_reset_ball()
 
 
 func _update_label() -> void:
 	if waiting:
-		label.text = "PRESS W A S D OR SPACE TO DROP THE BALL\nBEST  %d" % best
+		label.text = "PRESS W A S D OR SPACE FOR THE FIRST PASS\nBEST  %d" % best
 		return
-	label.text = "JUGGLES  %d      BEST  %d      LAST TOUCH  %s\nWASD move    SPACE jump    hold a direction while touching to steer    R reset" % [juggles, best, last_zone]
+	label.text = "TOUCHES  %d      BEST  %d      LAST TOUCH  %s\nWASD move    SPACE jump    hold a direction while touching to steer    R reset" % [juggles, best, last_zone]

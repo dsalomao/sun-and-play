@@ -23,24 +23,27 @@ stdout — headless runs and test output land there.
 |---|---|
 | `W` `A` `S` `D` | move — also aims your next touch in the direction you hold |
 | `Space` | jump |
-| `R` | reset the ball above you |
+| `R` | back to the waiting state |
 
 Contact is automatic: walk into the ball (or let it fall on you) and it comes off your
-feet, chest or head with a different arc. Hold a direction as you touch to steer it;
-with no direction held, it drifts about 1 m toward the net so you can follow it.
-The ball hovers over you until you press a move key or `Space`.
+feet, chest or head with a different arc. Hold a direction as you touch to steer it
+exactly; with no direction held, it drifts 1.0–1.8 m in a random direction, so you have to chase it.
+The ball waits on the far side until you press a move key or `Space`, then a stand-in
+opponent throws a random pass at you. It throws another when the ball lands or crosses the net.
 
 ## Layout
 
+Details and rationale: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Specs: [docs/specs/](docs/specs).
+
 ```
-project.godot      renderer + window; GL Compatibility (right choice for 2D)
-main.tscn          Court / Ball / Player / HUD, nothing else
-src/rules.gd       every tunable number, in one place
-src/court.gd       world -> screen projection, draws sand and net
-src/ball.gd        custom projectile + the exact launch solver
-src/player.gd      movement, jump, the three contact zones
-src/main.gd        wires it up, solves contacts, counts juggles
-tests/selftest.tscn headless numeric check
+project.godot          renderer, window, input actions
+main.tscn              Main / Field / HUD
+src/rules.gd           every tunable number, in one place
+src/sim/               pure logic, no nodes: BallSim, PlayerSim, SimWorld, PlayerIntent, Feeder
+src/control/           HumanController: InputMap -> PlayerIntent
+src/view/              read-only drawing: CourtProjection, CourtView, BallView, PlayerView, FieldView
+src/main.gd            game flow and HUD
+tests/selftest.tscn    headless asserting test
 ```
 
 ## Two things that are load-bearing
@@ -50,8 +53,8 @@ on touch we compute the velocity that lands the ball on a chosen target. Rigid-b
 bounces off players produce unreadable chaos; this does not.
 
 **2. The world is 3D, the view is 2.5D.** `x` = along the court (net at 0, our half
-negative), `y` = across, `z` = height. `court.gd:project()` maps that through a pinhole
-camera behind our baseline. Swapping in a real 3D renderer later replaces the projection,
+negative), `y` = across, `z` = height. `CourtProjection.project()` maps that through a pinhole
+camera behind our baseline. Swapping in a real 3D renderer later replaces the view,
 not the game.
 
 ## Verify
@@ -60,9 +63,9 @@ not the game.
 godot_console --headless --path . res://tests/selftest.tscn
 ```
 
-Checks the projection puts the court on screen, the ball simulates without exploding,
-and `launch_to()` arrives within a centimetre of its target.
+Asserts the projection, ball physics, launch accuracy (within 2 cm), input actions, touch
+resolution, the feeder, and a 20 s run of the game flow. Exits non-zero on any failure.
 
 ## Next
 
-v0.2 — serve, net collision, in/out, two players, scoring. See `FOOTVOLLEY.md` §8.
+WP1 — gdUnit4 and CI, then v0.2 rally loop. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §4.
