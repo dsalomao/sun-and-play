@@ -27,13 +27,13 @@ them. `ComputerServer` draws a random direction and strength that land in, then 
 `PlayerIntent`. Its marker is visible while it charges.
 
 **S6 — Who serves.** The human starts, and after `R`. Good on the far half: the human serves again.
-Anything else (dropped, short, out): the computer serves. `SERVE_DELAY` after the ball lands. Once
+Anything else (dropped, short, out): the computer serves. Once
 it lands the rally is over and nobody can play the ball.
 
 ## Not here yet
 
 The computer only serves; receiving and returning is the opponent AI (WP3). Net collision, serve
-faults, score and serve rotation are WP2: a saque that is too low still passes through the net.
+faults, score and who serves next are in [net-faults-scoring.md](net-faults-scoring.md).
 
 ## Acceptance criteria
 

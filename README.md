@@ -1,7 +1,8 @@
 # Footvolley
 
 A 2v2 footvolley game in Godot 4 — being built in public, one playable rung at a time.
-**Project version: 0.1.0. Current state: v0.1**, the contact prototype. No rules, no AI, no opponents yet.
+**Project version: 0.1.0. Current state: v0.1**, the contact prototype, plus the net, faults and scoring of v0.2.
+The computer only serves for now.
 
 ![v0.1 court](docs/v0.1-court.png)
 
@@ -24,7 +25,7 @@ stdout — headless runs and test output land there.
 | `W` `A` `S` `D` | move |
 | Arrows | passe: hold to charge in that direction, release when the ball reaches you |
 | `Space` | jump |
-| `R` | back to your saque |
+| `R` | new match |
 
 You have to play the ball yourself. Run to it holding an arrow; the longer you hold, the further
 the passe goes, and the marker on the sand shows where. Let go as the ball reaches you: early plays
@@ -35,6 +36,10 @@ and strength and let go. Up is straight, a diagonal is angled, a sideways arrow 
 the ball lands in on the far half you serve again; otherwise the computer serves, drawing its own
 direction and strength. The computer does not play the ball yet.
 
+Every rally is a point: land the ball in on the far half to win it. You lose it if the ball drops on
+your half, goes out, passes outside the posts, or hits the net and falls back. Clipping the net and
+going over is fine. Sets go to 18 with two clear points, the third to 15, best of three.
+
 ## Layout
 
 Details and rationale: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Specs: [docs/specs/](docs/specs).
@@ -43,10 +48,11 @@ Details and rationale: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Specs: [doc
 project.godot          renderer, window, input actions
 main.tscn              Main / Field / HUD
 src/rules.gd           every tunable number, in one place
-src/sim/               pure logic, no nodes: BallSim, PlayerSim, Passe, Serve, SimWorld, PlayerIntent
+src/sim/               pure logic, no nodes: BallSim, PlayerSim, Passe, Serve, SimWorld, PlayerIntent,
+                       Referee, MatchScore, Match
 src/control/           HumanController, ComputerServer -> PlayerIntent
 src/view/              read-only drawing: CourtProjection, CourtView, BallView, PlayerView, PasseView, FieldView
-src/main.gd            game flow and HUD
+src/main.gd            wiring and HUD
 tests/selftest.tscn    headless asserting test
 ```
 
@@ -68,8 +74,8 @@ godot_console --headless --path . res://tests/selftest.tscn
 ```
 
 Asserts the projection, ball physics, launch accuracy (within 2 cm), input actions, touch
-resolution, the passe, the saque from both sides, and the game flow. Exits non-zero on any failure.
+resolution, the passe, the saque from both sides, the net, faults, score, and the game flow. Exits non-zero on any failure.
 
 ## Next
 
-WP1 — gdUnit4 and CI, then v0.2 rally loop. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §4.
+The opponent AI (WP3), then the second player and swap. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §4.

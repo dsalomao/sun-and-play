@@ -32,6 +32,12 @@ func _ready() -> void:
 	_test_far_side()
 	_test_serve()
 	_test_computer_serve()
+	_test_net()
+	_test_net_fuzz()
+	_test_landing_spot()
+	_test_referee()
+	_test_score()
+	_test_match()
 	_test_game_flow()
 
 	if failures > 0:
@@ -239,10 +245,11 @@ func _test_passe_aim() -> void:
 func _test_passe_strength() -> void:
 	print("--- passe strength ---")
 	var forward := Vector2(1, 0)
-	var tap: float = _landing_offset(_passe_world(1, forward)).x
-	var half: float = _landing_offset(_passe_world(24, forward)).x
-	var full: float = _landing_offset(_passe_world(48, forward)).x
-	var over: float = _landing_offset(_passe_world(120, forward)).x
+	var across := Vector2(0, 1)  # along the net, which would stop the middle one
+	var tap: float = _landing_offset(_passe_world(1, across)).y
+	var half: float = _landing_offset(_passe_world(24, across)).y
+	var full: float = _landing_offset(_passe_world(48, across)).y
+	var over: float = _landing_offset(_passe_world(120, across)).y
 	_check(absf(tap - Rules.PASSE_DISTANCE_MIN) < 0.3, "a tap is short (%.1f m)" % tap)
 	_check(half > tap + 2.0 and full > half + 2.0, "longer hold, longer passe (%.1f, %.1f m)" % [half, full])
 	_check(absf(full - Rules.PASSE_DISTANCE_MAX) < 0.3 and absf(over - full) < 0.1, "charge caps at full")
@@ -290,7 +297,7 @@ func _test_passe_arrows() -> void:
 	_check(absf(full.x - Rules.PASSE_DISTANCE_MAX) < 0.3 and absf(full.y) < 0.01,
 			"holding up is a long forward passe")
 	var turned: Vector2 = _arrow_landing(_held(up, 30) + _held(["passe_left"], 10) + [[]])
-	_check(turned.y < -4.9 and absf(turned.x) < 0.01, "last arrow held decides, charge carries over")  # clamped 1 m outside the line
+	_check(turned.y < -4.9 and absf(turned.x) < 0.01, "last arrow held decides, charge carries over")
 	var diagonal: Vector2 = _arrow_landing(_held(up_right, 20) + _held(up, 3) + [[]])
 	_check(absf(diagonal.x - diagonal.y) < 0.05, "arrows released 3 ticks apart stay diagonal")
 	var straight: Vector2 = _arrow_landing(_held(up_right, 20) + _held(up, 10) + [[]])
@@ -463,6 +470,215 @@ func _test_computer_serve() -> void:
 			% [strengths.min(), strengths.max()])
 
 
+## Fly a ball for up to 5 s, or until it lands. {crossed, wide, hit}
+func _fly(pos: Vector3, vel: Vector3) -> Dictionary:
+	var ball := BallSim.new()
+	ball.pos = pos
+	ball.vel = vel
+	var seen := {"ball": ball, "crossed": false, "wide": false, "hit": false}
+	for i in range(300):
+		ball.tick(DT)
+		seen["hit"] = seen["hit"] or ball.hit_net
+		seen["crossed"] = seen["crossed"] or ball.crossed
+		seen["wide"] = seen["wide"] or ball.crossed_wide
+		if ball.landed:
+			break
+	return seen
+
+
+func _test_net() -> void:
+	print("--- net ---")
+	for side: float in [1.0, -1.0]:
+		var from: String = "near" if side > 0.0 else "far"
+		var low: Dictionary = _fly(Vector3(-1.0 * side, 0, 1.0), Vector3(8 * side, 0, 2))
+		_check(low["hit"] and not low["crossed"] and low["ball"].pos.x * side < 0.0,
+				"%s: a low ball drops on its own side" % from)
+		_check(absf(low["ball"].pos.x) < 2.0, "%s: and does not bounce far (%.2f m)" % [from, absf(low["ball"].pos.x)])
+		var fast: Dictionary = _fly(Vector3(-1.0 * side, 0, 1.0), Vector3(200 * side, 0, 0))
+		_check(fast["hit"] and not fast["crossed"], "%s: a very fast ball cannot skip through" % from)
+		var high: Dictionary = _fly(Vector3(-1.0 * side, 0, 3.0), Vector3(8 * side, 0, 1))
+		_check(high["crossed"] and not high["hit"] and not high["wide"], "%s: a high ball flies over" % from)
+		var tape: Dictionary = _fly(Vector3(-0.8 * side, 0, Rules.NET_HEIGHT + 0.08), Vector3(8 * side, 0, 0.9))
+		_check(tape["hit"] and tape["crossed"], "%s: clipping the tape can still go over" % from)
+		var around: Dictionary = _fly(Vector3(-1.0 * side, 4.5, 1.0), Vector3(8 * side, 0, 2))
+		_check(around["crossed"] and around["wide"] and not around["hit"], "%s: past the post is wide" % from)
+
+	var world := SimWorld.new()
+	world.players.append(PlayerSim.new())
+	world.players[0].pos = Vector3(-0.05, 0, 0)
+	_check(world.players[0].contact(Vector3(-0.2, 0, 1.15))["hit"], "ball on our side of the net can be played")
+	_check(not world.players[0].contact(Vector3(0.2, 0, 1.15))["hit"], "ball beyond the net cannot")
+
+
+## Whatever the shot, the ball never gets inside the net or crosses it below the top.
+func _test_net_fuzz() -> void:
+	print("--- net, 3000 random shots ---")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var deepest := 0.0
+	var under := 0
+	var stuck := 0
+	var hits := 0
+	for shot in range(3000):
+		var ball := BallSim.new()
+		ball.pos = Vector3(rng.randf_range(0.2, 3.0) * (1.0 if shot % 2 else -1.0),
+				rng.randf_range(-3.0, 3.0), rng.randf_range(0.2, 3.5))
+		ball.vel = Vector3(-signf(ball.pos.x) * rng.randf_range(0.0, 20.0),
+				rng.randf_range(-1.0, 1.0), rng.randf_range(-8.0, 8.0))
+		for i in range(300):
+			ball.tick(DT)
+			if absf(ball.pos.y) > Rules.COURT_HALF_WIDTH:
+				break
+			var edge := Vector2(ball.pos.x, maxf(ball.pos.z - Rules.NET_HEIGHT, 0.0))
+			deepest = maxf(deepest, Rules.BALL_RADIUS - edge.length())
+			if ball.crossed and ball.pos.z < Rules.NET_HEIGHT:
+				under += 1
+			if ball.hit_net:
+				hits += 1
+			if ball.landed:
+				break
+			if i == 299:
+				stuck += 1
+	_check(hits > 500, "plenty of them hit it (%d)" % hits)
+	_check(deepest < 0.001, "never inside the net (deepest %.4f m)" % deepest)
+	_check(under == 0, "never crosses below the top (%d)" % under)
+	_check(stuck == 0, "never sits on the tape (%d)" % stuck)
+
+
+func _test_landing_spot() -> void:
+	print("--- landing spot ---")
+	var exact := true
+	for i in range(20):
+		var ball := BallSim.new()
+		ball.pos = Vector3(-7.0, 0.0, 1.0 + 0.013 * i)
+		ball.launch_to(Vector3(7.0, 2.0, Rules.BALL_RADIUS), 1.3)
+		var before := Vector3.ZERO
+		var speed := Vector3.ZERO
+		while not ball.landed:
+			before = ball.pos
+			speed = ball.vel
+			ball.tick(DT)
+		speed.z += Rules.GRAVITY * DT
+		var t: float = (Rules.BALL_RADIUS - before.z) / speed.z
+		exact = exact and t >= 0.0 and t <= DT and absf(ball.landing.z - Rules.BALL_RADIUS) < 0.0001 \
+				and absf(ball.landing.x - before.x - speed.x * t) < 0.001
+	_check(exact, "is where the ball met the sand, not where the tick ended")
+
+	var out := BallSim.new()
+	out.pos = Vector3(-2, 0, 1)
+	out.launch_to(Vector3(-3, 9, 0.11), 1.3)
+	while not out.landed:
+		out.tick(DT)
+	_check(out.landing.y > 8.5, "the ball is no longer held inside the world")
+	var first: Vector3 = out.landing
+	for i in range(120):
+		out.tick(DT)
+	_check(out.landing == first, "later bounces do not move the mark")
+
+
+func _test_referee() -> void:
+	print("--- referee ---")
+	var ours := Vector3(-3, 0, 0)
+	var theirs := Vector3(3, 0, 0)
+	var behind := Vector3(9, 0, 0)
+	# [events, winner, reason, serve fault]; an event is [method, argument]
+	for case: Array in [
+			[[["ball_served", 0], ["ball_crossed", false], ["ball_landed", theirs]], 0, "ace", false],
+			[[["ball_served", 0], ["ball_landed", ours]], 1, "short", true],
+			[[["ball_served", 0], ["ball_hit_net"], ["ball_landed", ours]], 1, "net", true],
+			[[["ball_served", 0], ["ball_hit_net"], ["ball_crossed", false], ["ball_landed", theirs]], 0, "ace", false],
+			[[["ball_served", 0], ["ball_crossed", false], ["ball_landed", behind]], 1, "out", true],
+			[[["ball_served", 0], ["ball_crossed", true], ["ball_landed", theirs]], 1, "wide", true],
+			[[["ball_served", 0], ["ball_touched", 0]], 1, "double", true],
+			[[["ball_served", 1], ["ball_crossed", false], ["ball_landed", ours]], 1, "ace", false],
+			[[["ball_served", 1], ["ball_landed", theirs]], 0, "short", true],
+			[[["ball_served", 1], ["ball_crossed", false], ["ball_touched", 0], ["ball_landed", ours]], 1, "down", false],
+			[[["ball_served", 1], ["ball_crossed", false], ["ball_touched", 0], ["ball_crossed", false],
+					["ball_landed", theirs]], 0, "down", false],
+			[[["ball_served", 1], ["ball_crossed", false], ["ball_touched", 0], ["ball_landed", Vector3(-3, 6, 0)]], 1, "out", false],
+			[[["ball_served", 1], ["ball_crossed", false], ["ball_touched", 0], ["ball_hit_net"], ["ball_landed", ours]], 1, "net", false],
+			[[["ball_served", 1], ["ball_hit_net"], ["ball_crossed", false], ["ball_touched", 0],
+					["ball_landed", ours]], 1, "down", false]]:
+		var referee := Referee.new()
+		var story := ""
+		for event: Array in case[0]:
+			referee.callv(event[0], event.slice(1))
+			story += event[0].trim_prefix("ball_") + (" %s, " % str(event.slice(1)))
+		_check(referee.winner == case[1] and referee.reason == case[2] and referee.serve_fault == case[3],
+				"%s-> %d, %s" % [story, case[1], case[2]])
+
+	var decided := Referee.new()
+	decided.ball_served(0)
+	decided.ball_landed(theirs)
+	decided.ball_landed(ours)
+	decided.ball_crossed(true)
+	decided.ball_touched(1)
+	_check(decided.winner == 0 and decided.reason == "ace", "nothing changes a decided rally")
+
+	for spot: Array in [[Vector3(7.9, 0, 0), true], [Vector3(8.1, 4.1, 0), true], [Vector3(8.2, 0, 0), false],
+			[Vector3(-3, 4.2, 0), false], [Vector3(-8.05, -4, 0), true]]:
+		_check(Referee.in_bounds(spot[0]) == spot[1], "in at %s: %s" % spot)
+
+
+func _give(score: MatchScore, team: int, times: int) -> void:
+	for i in range(times):
+		score.add_point(team)
+
+
+func _test_score() -> void:
+	print("--- score ---")
+	var score := MatchScore.new()
+	_give(score, 0, 17)
+	_give(score, 1, 17)
+	_check(score.set_winner == -1, "17-17 goes on")
+	_give(score, 0, 1)
+	_check(score.set_winner == -1, "18-17 goes on: two clear points")
+	_give(score, 0, 1)
+	_check(score.set_winner == 0 and score.points == [19, 17] and score.sets == [1, 0], "19-17 wins the set")
+	score.start_next_set()
+	_check(score.points == [0, 0] and score.set_target() == 18, "second set is also to 18")
+	_give(score, 1, 18)
+	_check(score.set_winner == 1 and score.match_winner == -1, "18-0 wins it, one set each")
+	score.start_next_set()
+	_check(score.set_target() == 15, "the deciding set is to 15")
+	_give(score, 1, 15)
+	_check(score.match_winner == 1 and score.sets == [1, 2], "two sets win the match")
+
+
+## A whole match with nobody touching the ball: both sides only serve.
+func _test_match() -> void:
+	print("--- whole match ---")
+	var game := Match.new()
+	var computer := ComputerServer.new()
+	computer.rng.seed = 3
+	var servers: Array = []
+	game.serve_started.connect(func(i: int) -> void:
+		servers.append([i, game.score.sets.duplicate(), game.score.points.duplicate()])
+		if i == 1:
+			computer.begin(game.world.players[1]))
+	game.start()
+	var hold := 0
+	for tick in range(60 * 60 * 20):
+		if game.state == Match.State.OVER:
+			break
+		# we serve well in the first set, too short in the others
+		var ours: PlayerIntent = _let_go()
+		hold = hold + 1 if game.world.server == 0 else 0
+		if hold > 0 and hold <= (30 if game.score.sets == [0, 0] else 2):
+			ours = _press(Vector2(1, 0))
+		game.step(DT, [ours, computer.read(game.world.players[1], game.world.server == 1, DT)])
+	_check(game.state == Match.State.OVER and game.score.match_winner == 1, "finishes")
+	_check(game.score.sets == [1, 2] and game.score.points == [0, 15], "with the right score (%s %s)"
+			% [game.score.sets, game.score.points])
+	var openers: Array = servers.filter(func(s: Array) -> bool: return s[2] == [0, 0]).map(
+			func(s: Array) -> int: return s[0])
+	_check(openers == [0, 1, 0], "teams take turns opening a set (%s)" % str(openers))
+	var before: int = servers.size()
+	for i in range(600):
+		game.step(DT, [_let_go(), _let_go()])
+	_check(servers.size() == before, "nothing is served after the match")
+
+
 func _run_until(main: Node, done: Callable, limit := 600) -> bool:
 	for i in range(limit):
 		if done.call():
@@ -471,45 +687,46 @@ func _run_until(main: Node, done: Callable, limit := 600) -> bool:
 	return false
 
 
+func _hold_forward(main: Node, ticks: int) -> void:
+	Input.action_press("passe_forward")
+	for i in range(ticks):
+		main._physics_process(DT)
+	Input.action_release("passe_forward")
+	main._physics_process(DT)
+
+
 func _test_game_flow() -> void:
 	print("--- game flow (main.gd) ---")
 	var main: Node = load("res://main.tscn").instantiate()
 	add_child(main)
 	main.set_physics_process(false)  # stepped by hand below
-	var sim: SimWorld = main.sim
+	var game: Match = main.game
+	var sim: SimWorld = game.world
+	var decided := func() -> bool: return game.state == Match.State.POINT
 
 	for i in range(120):
 		main._physics_process(DT)
 	_check(sim.server == main.HUMAN and sim.ball.vel == Vector3.ZERO, "starts on our saque and waits")
 
-	Input.action_press("passe_forward")
-	for i in range(29):
-		main._physics_process(DT)
-	Input.action_release("passe_forward")
-	main._physics_process(DT)
+	_hold_forward(main, 29)
 	_check(sim.server == -1 and main.touches == 0, "arrow serves; a saque is not a touch")
-	main.touches = 3
-	_run_until(main, func() -> bool: return not sim.ball_live)
-	_check(main.touches == 3 and main.next_server == main.HUMAN, "good on the far half: we serve again")
-	_check(_run_until(main, func() -> bool: return sim.server == main.HUMAN), "our next saque starts")
+	_run_until(main, decided)
+	_check(game.score.points == [1, 0] and main.call_label.text.begins_with("ACE"), "good on the far half: our point")
+	_check(not sim.ball_live, "nobody can play the ball after that")
+	_check(_run_until(main, func() -> bool: return sim.server == main.HUMAN), "we serve again")
+	_check(main.call_label.text == "", "the call is cleared")
 
-	Input.action_press("passe_forward")
-	main._physics_process(DT)
-	Input.action_release("passe_forward")
-	main._physics_process(DT)
-	_run_until(main, func() -> bool: return not sim.ball_live)
-	_check(main.touches == 0 and main.next_server == main.COMPUTER, "short saque: the computer serves")
+	_hold_forward(main, 1)
+	_run_until(main, decided)
+	_check(game.score.points == [1, 1] and main.call_label.text.begins_with("SAQUE FAULT"),
+			"short saque: the computer's point")
 
 	_check(_run_until(main, func() -> bool: return sim.server == main.COMPUTER), "computer gets the ball")
 	_check(_run_until(main, func() -> bool: return sim.server == -1), "computer serves on its own")
 	sim.players[main.HUMAN].pos = Vector3(-8, 4, 0)
-	_run_until(main, func() -> bool: return not sim.ball_live)
-	_check(main.next_server == main.COMPUTER, "not received: the computer serves again")
-
-	for spot: Array in [[Vector3(7.9, 0, 0), true], [Vector3(9, 0, 0), false],
-			[Vector3(3, 5, 0), false], [Vector3(-1, 0, 0), false]]:
-		_check(main._good_on_far_half(spot[0]) == spot[1], "good at %s: %s" % spot)
+	_run_until(main, decided)
+	_check(game.score.points == [1, 2] and game.next_server == main.COMPUTER, "not received: it scores and serves again")
 
 	main._restart()
-	_check(sim.server == main.HUMAN and main.touches == 0, "reset returns to our saque")
+	_check(sim.server == main.HUMAN and game.score.points == [0, 0], "R starts a new match on our saque")
 	main.queue_free()

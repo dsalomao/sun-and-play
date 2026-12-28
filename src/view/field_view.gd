@@ -18,6 +18,8 @@ func _draw() -> void:
 		return
 
 	CourtView.draw_ground(self)
+	if not sim.ball_live and sim.ball.landing.is_finite():
+		BallView.draw_landing(self, sim.ball.landing)
 	for i in sim.players.size():
 		PasseView.draw_aim(self, sim.players[i], i == sim.server)
 

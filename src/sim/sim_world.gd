@@ -6,6 +6,8 @@ extends RefCounted
 signal touched(player_index: int, zone: String)
 signal served(player_index: int)
 signal ball_landed
+signal ball_hit_net
+signal ball_crossed(wide: bool)
 
 var ball := BallSim.new()
 var players: Array[PlayerSim] = []
@@ -37,6 +39,10 @@ func step(delta: float, intents: Array) -> void:
 		return
 
 	ball.tick(delta)
+	if ball.hit_net:
+		ball_hit_net.emit()
+	if ball.crossed:
+		ball_crossed.emit(ball.crossed_wide)
 	if ball.landed:
 		ball_landed.emit()
 

@@ -48,6 +48,8 @@ func step(intent: PlayerIntent, delta: float) -> void:
 ## nearest one wins: the moment of the passe picks head, chest or feet.
 func contact(ball_pos: Vector3) -> Dictionary:
 	var best: Dictionary = {"hit": false, "zone": "", "flight": 0.0}
+	if ball_pos.x * facing > 0.0:
+		return best  # nobody reaches through the net
 	var best_distance := INF
 	for zone in ZONES:
 		var center: Vector3 = pos + Vector3(0.0, 0.0, float(zone["offset"]))
