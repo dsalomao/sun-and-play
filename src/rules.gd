@@ -21,7 +21,8 @@ const PLAYER_WIDTH := 0.62
 const PLAYER_SPEED := 5.0
 const PLAYER_JUMP := 6.0
 const TOUCH_COOLDOWN := 0.15
-const NEUTRAL_TOUCH_REACH := 1.0  ## no direction held: ball drifts forward, easy to follow
+const NEUTRAL_DRIFT_MIN := 1.0    ## no direction held: random drift. Must exceed contact
+const NEUTRAL_DRIFT_MAX := 1.8    ## reach, or standing still juggles forever
 const STEERED_TOUCH_REACH := 2.5  ## direction held: ball travels further
 
 # --- feeder: temporary stand-in for the opponent, removed when the AI lands ---

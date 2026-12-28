@@ -8,6 +8,7 @@ signal ball_landed
 
 var ball := BallSim.new()
 var players: Array[PlayerSim] = []
+var rng := RandomNumberGenerator.new()  # neutral-touch drift; seed it in tests
 
 
 ## `intents[i]` drives `players[i]`.
@@ -31,13 +32,23 @@ func step(delta: float, intents: Array) -> void:
 			return  # one touch per tick
 
 
-## Where a touch sends the ball: held direction steers it, no direction drifts it
-## toward the net so the next touch is easy to follow.
-static func touch_target(player: PlayerSim, intent: PlayerIntent) -> Vector3:
-	var direction: Vector2 = intent.aim()
-	var reach: float = Rules.STEERED_TOUCH_REACH
-	if direction.is_zero_approx():
-		direction = Vector2.RIGHT
-		reach = Rules.NEUTRAL_TOUCH_REACH
-	return Vector3(player.pos.x + direction.x * reach,
-			player.pos.y + direction.y * reach, 0.12)
+## Where a touch sends the ball: a held direction steers it exactly; with none it
+## drifts a random step away, so keeping it up always takes aim or movement.
+func touch_target(player: PlayerSim, intent: PlayerIntent) -> Vector3:
+	var offset: Vector2 = intent.aim() * Rules.STEERED_TOUCH_REACH
+	if offset.is_zero_approx():
+		offset = _neutral_drift(player)
+	return Vector3(player.pos.x + offset.x, player.pos.y + offset.y, 0.12)
+
+
+## Mirrored where it would leave our half: stays reachable without shrinking back
+## into the player's own contact reach.
+func _neutral_drift(player: PlayerSim) -> Vector2:
+	var distance: float = rng.randf_range(Rules.NEUTRAL_DRIFT_MIN, Rules.NEUTRAL_DRIFT_MAX)
+	var drift: Vector2 = Vector2.from_angle(rng.randf() * TAU) * distance
+	var x: float = player.pos.x + drift.x
+	if x < -Rules.COURT_HALF_LENGTH or x > 0.0:
+		drift.x = -drift.x
+	if absf(player.pos.y + drift.y) > Rules.COURT_HALF_WIDTH:
+		drift.y = -drift.y
+	return drift

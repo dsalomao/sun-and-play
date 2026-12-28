@@ -26,8 +26,8 @@ stdout — headless runs and test output land there.
 | `R` | back to the waiting state |
 
 Contact is automatic: walk into the ball (or let it fall on you) and it comes off your
-feet, chest or head with a different arc. Hold a direction as you touch to steer it;
-with no direction held, it drifts about 1 m toward the net so you can follow it.
+feet, chest or head with a different arc. Hold a direction as you touch to steer it
+exactly; with no direction held, it drifts 1.0–1.8 m in a random direction, so you have to chase it.
 The ball waits on the far side until you press a move key or `Space`, then a stand-in
 opponent throws a random pass at you. It throws another when the ball lands or crosses the net.
 
