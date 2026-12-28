@@ -41,7 +41,7 @@ The arrow scheme cannot produce one.
 **P9 — Feedback.** While charging: a bar over the player and a marker on the sand where the passe
 would land with perfect positioning. After it: strength and position in the HUD.
 
-**P10 — Feeder.** The next ball is fed after a landing on either side, so a passe over the net can
+**P10 — Feeder.** *(Replaced by [saque.md](saque.md).)* The next ball is fed after a landing on either side, so a passe over the net can
 be watched to the end. Landing on the far half does not reset the touch count.
 
 ## Not here yet

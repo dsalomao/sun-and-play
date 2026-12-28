@@ -28,9 +28,10 @@ src/
     passe.gd            Passe        charge, direction, strength, target of every ball touch
     player_intent.gd    PlayerIntent what a controller wants this tick
     sim_world.gd        SimWorld     one clock: steps players + ball, resolves touches, emits events
-    feeder.gd           Feeder       TEMPORARY stand-in opponent (see §5)
+    serve.gd            Serve        saque: direction + strength -> landing spot
   control/
     human_controller.gd HumanController   InputMap actions -> PlayerIntent
+    computer_server.gd  ComputerServer    TEMPORARY: random saque -> PlayerIntent (see §5)
   view/                 reads sim state, draws with _draw()
     court_projection.gd CourtProjection   world -> screen (static)
     court_view.gd       CourtView    sand, lines, net
@@ -54,8 +55,8 @@ HumanController.read()  ─┐
                          ┘                    ├─ PlayerSim.step(intent, dt)
                                               ├─ BallSim.tick(dt)
                                               ├─ Passe fires + contact -> BallSim.launch_to(...)
-                                              └─ emits touched / ball_landed
-main.gd listens to SimWorld signals (score, HUD, feeder)
+                                              └─ emits served / touched / ball_landed
+main.gd listens to SimWorld signals (score, HUD, who serves)
 FieldView._process -> queue_redraw -> draws from SimWorld state
 ```
 
@@ -69,6 +70,7 @@ FieldView._process -> queue_redraw -> draws from SimWorld state
 | D4 | Opponent AI comes **after** rally/scoring; until then a random direct-pass **Feeder** | 2026-10-28 | Lets the loop be played and tuned without building AI first. |
 | D5 | Gitflow: `main` ← `develop` ← `feature/*` / `bugfix/*` | 2026-10-28 | Project standard. |
 | D6 | Contact is a **manual passe** (hold to charge, release at the ball), one module for touch, pass and attack | 2026-12-28 | Replaces auto-contact (FOOTVOLLEY.md §5, §9 B). Spec: [passe.md](specs/passe.md). |
+| D7 | A **saque reuses the passe's direction and strength**, for human and computer alike; replaces the Feeder of D4 | 2026-12-28 | One mechanic to learn and tune. Spec: [saque.md](specs/saque.md). |
 
 ## 4. Work packages
 
@@ -91,6 +93,6 @@ WP0–WP5 ≈ 50–60 h. Specs for later packages are written when the previous 
 - **`predict_landing` must model horizontal drag.** The closed form in FOOTVOLLEY.md §4 assumes none.
   WP1 implements it by stepping the real integrator and tests it against the real ball.
 - **Ball is clamped inside the world** (`BallSim.tick`). WP2 replaces the clamp with in/out events.
-- **Feeder is throwaway.** It exists only so the ball moves toward the player while there is no
-  opponent. It is deleted in WP3.
+- **ComputerServer is throwaway.** The computer can only serve; it does not play the ball. It is
+  replaced by the opponent AI in WP3.
 - **Swept net check** (FOOTVOLLEY.md §10 risk 4) is the highest-risk item in WP2.

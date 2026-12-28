@@ -18,8 +18,8 @@ func _draw() -> void:
 		return
 
 	CourtView.draw_ground(self)
-	for player in sim.players:
-		PasseView.draw_aim(self, player)
+	for i in sim.players.size():
+		PasseView.draw_aim(self, sim.players[i], i == sim.server)
 
 	# [x, id] pairs; far (large x) first
 	var items: Array = [[0.0, NET], [sim.ball.pos.x, BALL]]

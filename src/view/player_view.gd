@@ -18,5 +18,5 @@ static func draw(ci: CanvasItem, player: PlayerSim) -> void:
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	var body := Rect2(top.x - width * 0.5, top.y, width, maxf(base.y - top.y, 4.0))
-	ci.draw_rect(body, Color(0.16, 0.38, 0.72))
+	ci.draw_rect(body, Color(0.16, 0.38, 0.72) if player.facing > 0.0 else Color(0.74, 0.24, 0.20))
 	ci.draw_circle(Vector2(top.x, top.y + width * 0.16), width * 0.30, Color(0.93, 0.80, 0.66))
