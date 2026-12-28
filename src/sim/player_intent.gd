@@ -5,12 +5,16 @@ extends RefCounted
 ## x = along the court (toward the net is +), y = across. Length <= 1.
 var move := Vector2.ZERO
 var jump := false
+## Where the ball should go, same axes as `move`. Independent of movement.
+var aim := Vector2.ZERO
+## Held = charging a passe, released = play the ball.
+var passe := false
 
 
 func has_input() -> bool:
-	return not move.is_zero_approx() or jump
+	return not move.is_zero_approx() or jump or passe
 
 
-## Direction used to steer a touch. Zero when no direction is held.
-func aim() -> Vector2:
-	return move.normalized()
+## Unit direction of the next passe. Zero when no direction is held.
+func aim_direction() -> Vector2:
+	return aim.normalized()

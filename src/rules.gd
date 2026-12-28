@@ -23,7 +23,15 @@ const PLAYER_JUMP := 6.0
 const TOUCH_COOLDOWN := 0.15
 const NEUTRAL_DRIFT_MIN := 1.0    ## no direction held: random drift. Must exceed contact
 const NEUTRAL_DRIFT_MAX := 1.8    ## reach, or standing still juggles forever
-const STEERED_TOUCH_REACH := 2.5  ## direction held: ball travels further
+
+# --- passe ---
+const PASSE_CHARGE_TIME := 0.8    ## seconds of holding for full strength
+const PASSE_BUFFER := 0.15        ## release this early and it still fires when the ball arrives
+const PASSE_REACH_BONUS := 0.20   ## added to every contact zone; higher = easier to time
+const PASSE_DISTANCE_MIN := 2.5   ## metres an aimed passe travels on a tap...
+const PASSE_DISTANCE_MAX := 9.0   ## ...and at full strength
+const PASSE_SWEET_SPOT := 0.25    ## ball this close (seen from above) keeps the whole charge
+const PASSE_POSITION_EDGE := 0.70 ## at this distance the charge is worth nothing
 
 # --- feeder: temporary stand-in for the opponent, removed when the AI lands ---
 const FEED_FROM_X_MIN := 3.0
@@ -31,7 +39,6 @@ const FEED_FROM_X_MAX := 5.5
 const FEED_FLIGHT := 1.0        ## seconds from far side to the receiver; longer arcs leave the screen
 const FEED_JITTER := 0.8        ## how far from the receiver the pass may land
 const FEED_DELAY := 0.8         ## pause before the next pass
-const FEED_RETURN_X := 0.5      ## ball past this x counts as "opponent has it"
 
 # --- camera ---
 const VIEW_SIZE := Vector2(1280.0, 720.0)  ## design resolution; stretch mode scales it

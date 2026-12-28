@@ -25,6 +25,7 @@ src/
   sim/                  pure logic, no nodes, no Input
     ball_sim.gd         BallSim      integrate, bounce, launch solver
     player_sim.gd       PlayerSim    movement, jump, contact zones, cooldown
+    passe.gd            Passe        charge, direction, strength, target of every ball touch
     player_intent.gd    PlayerIntent what a controller wants this tick
     sim_world.gd        SimWorld     one clock: steps players + ball, resolves touches, emits events
     feeder.gd           Feeder       TEMPORARY stand-in opponent (see §5)
@@ -35,6 +36,7 @@ src/
     court_view.gd       CourtView    sand, lines, net
     ball_view.gd        BallView     ball + shadow
     player_view.gd      PlayerView   body + shadow
+    passe_view.gd       PasseView    charge bar + landing marker
     field_view.gd       FieldView    the one node: draws ground, then actors sorted by depth
   main.gd               game flow + HUD (becomes Match in WP2)
 tests/                  headless tests
@@ -51,7 +53,7 @@ HumanController.read()  ─┐
 (AI later)               ├─> PlayerIntent ─> SimWorld.step(dt, intents)
                          ┘                    ├─ PlayerSim.step(intent, dt)
                                               ├─ BallSim.tick(dt)
-                                              ├─ contact check -> BallSim.launch_to(...)
+                                              ├─ Passe fires + contact -> BallSim.launch_to(...)
                                               └─ emits touched / ball_landed
 main.gd listens to SimWorld signals (score, HUD, feeder)
 FieldView._process -> queue_redraw -> draws from SimWorld state
@@ -66,6 +68,7 @@ FieldView._process -> queue_redraw -> draws from SimWorld state
 | D3 | **Remove the ball time-scale workaround** | 2026-10-28 | The "too fast" report was a missing `queue_redraw()`, not simulation speed. One clock only. |
 | D4 | Opponent AI comes **after** rally/scoring; until then a random direct-pass **Feeder** | 2026-10-28 | Lets the loop be played and tuned without building AI first. |
 | D5 | Gitflow: `main` ← `develop` ← `feature/*` / `bugfix/*` | 2026-10-28 | Project standard. |
+| D6 | Contact is a **manual passe** (hold to charge, release at the ball), one module for touch, pass and attack | 2026-12-28 | Replaces auto-contact (FOOTVOLLEY.md §5, §9 B). Spec: [passe.md](specs/passe.md). |
 
 ## 4. Work packages
 

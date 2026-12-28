@@ -33,6 +33,7 @@ func _ready() -> void:
 func _reset_ball() -> void:
 	sim.ball.pos = Vector3(5.0, 0.0, 2.0)
 	sim.ball.vel = Vector3.ZERO
+	sim.players[0].passe.reset()
 	juggles = 0
 	last_zone = "-"
 	waiting = true
@@ -55,9 +56,6 @@ func _physics_process(delta: float) -> void:
 
 	sim.step(delta, _intents)
 
-	# the "opponent" plays it back once the ball has crossed the net
-	if feed_timer < 0.0 and sim.ball.pos.x > Rules.FEED_RETURN_X:
-		feed_timer = Rules.FEED_DELAY
 	if feed_timer >= 0.0:
 		feed_timer -= delta
 		if feed_timer < 0.0:
@@ -69,15 +67,19 @@ func _feed() -> void:
 	feeder.feed(sim.ball, sim.players[0].pos)
 
 
-func _on_touched(_player_index: int, zone: String) -> void:
+func _on_touched(player_index: int, zone: String) -> void:
 	juggles += 1
 	best = maxi(best, juggles)
-	last_zone = zone
+	var passe: Passe = sim.players[player_index].passe
+	last_zone = "%s  strength %d%%  position %d%%" % [zone,
+			roundi(passe.last_strength * 100.0), roundi(passe.last_position * 100.0)]
 	_update_label()
 
 
 func _on_ball_landed() -> void:
-	juggles = 0
+	# landing on the far half is a passe over the net, not a dropped ball
+	if sim.ball.pos.x <= 0.0:
+		juggles = 0
 	if feed_timer < 0.0:
 		feed_timer = Rules.FEED_DELAY
 	_update_label()
@@ -90,6 +92,6 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _update_label() -> void:
 	if waiting:
-		label.text = "PRESS W A S D OR SPACE FOR THE FIRST PASS\nBEST  %d" % best
+		label.text = "PRESS ANY CONTROL FOR THE FIRST BALL\nBEST  %d" % best
 		return
-	label.text = "TOUCHES  %d      BEST  %d      LAST TOUCH  %s\nWASD move    SPACE jump    hold a direction while touching to steer    R reset" % [juggles, best, last_zone]
+	label.text = "TOUCHES  %d      BEST  %d      LAST  %s\nWASD move    SPACE jump    hold an ARROW to charge a passe that way, release at the ball    R reset" % [juggles, best, last_zone]

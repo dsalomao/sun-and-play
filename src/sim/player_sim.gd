@@ -7,8 +7,9 @@ extends RefCounted
 var pos := Vector3(-3.0, 0.0, 0.0)
 var vz := 0.0
 var cooldown := 0.0
+var passe := Passe.new()
 
-# contact zones in metres above the sand. order matters: highest first.
+# contact zones in metres above the sand
 const ZONES := [
 	{"name": "head", "offset": 1.72, "radius": 0.42, "flight": 1.05},
 	{"name": "chest", "offset": 1.15, "radius": 0.48, "flight": 1.30},
@@ -35,11 +36,16 @@ func step(intent: PlayerIntent, delta: float) -> void:
 		vz = 0.0
 
 
-## Which contact zone, if any, the ball is inside right now.
+## Which contact zone, if any, can play the ball right now. Zones overlap, so the
+## nearest one wins: the moment of the passe picks head, chest or feet.
 func contact(ball_pos: Vector3) -> Dictionary:
+	var best: Dictionary = {"hit": false, "zone": "", "flight": 0.0}
+	var best_distance := INF
 	for zone in ZONES:
 		var center: Vector3 = pos + Vector3(0.0, 0.0, float(zone["offset"]))
-		var reach: float = float(zone["radius"]) + Rules.BALL_RADIUS
-		if ball_pos.distance_to(center) <= reach:
-			return {"hit": true, "zone": zone["name"], "flight": float(zone["flight"])}
-	return {"hit": false, "zone": "", "flight": 0.0}
+		var reach: float = float(zone["radius"]) + Rules.BALL_RADIUS + Rules.PASSE_REACH_BONUS
+		var d: float = ball_pos.distance_to(center)
+		if d <= reach and d < best_distance:
+			best_distance = d
+			best = {"hit": true, "zone": zone["name"], "flight": float(zone["flight"])}
+	return best
