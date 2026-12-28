@@ -22,6 +22,11 @@ const PLAYER_SPEED := 5.0
 const PLAYER_JUMP := 6.0
 const TOUCH_COOLDOWN := 0.15
 
+# --- touch targeting (metres from the player) ---
+const AIM_DISTANCE := 2.5       ## direction held: exact, no scatter
+const NEUTRAL_DRIFT_MIN := 1.0  ## no direction held: must exceed contact reach, or
+const NEUTRAL_DRIFT_MAX := 1.8  ## standing still juggles forever
+
 # --- camera ---
 const VIEW_SIZE := Vector2(1280.0, 720.0)  ## design resolution; stretch mode scales it
 const CAM_HEIGHT := 8.0         ## high enough to look over the net, not through it

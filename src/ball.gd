@@ -2,6 +2,9 @@ extends Node2D
 ## The ball: a custom projectile, deliberately not a RigidBody.
 ## Contact with a player is solved in main.gd, never bounced.
 
+## Emitted on every ground impact, but not while rolling or at rest.
+signal landed
+
 var court: Node2D = null
 
 var pos := Vector3(-4.0, 0.0, 3.2)
@@ -27,6 +30,7 @@ func tick(delta: float) -> void:
 			vel.z = -vel.z * Rules.GROUND_RESTITUTION
 			vel.x *= Rules.SAND_FRICTION
 			vel.y *= Rules.SAND_FRICTION
+			landed.emit()
 		else:
 			vel.z = 0.0
 			vel.x = move_toward(vel.x, 0.0, 6.0 * delta)
@@ -37,6 +41,8 @@ func tick(delta: float) -> void:
 			Rules.COURT_HALF_LENGTH + 1.0)
 	pos.y = clampf(pos.y, -Rules.COURT_HALF_WIDTH - 1.0,
 			Rules.COURT_HALF_WIDTH + 1.0)
+
+	queue_redraw()
 
 
 ## Send the ball to `target`, arriving in `flight_time` seconds.

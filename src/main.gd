@@ -14,6 +14,7 @@ var last_zone := "-"
 func _ready() -> void:
 	ball.court = court
 	player.court = court
+	ball.landed.connect(_on_ball_landed)
 	label.add_theme_font_size_override("font_size", 22)
 	_reset_ball()
 	_update_label()
@@ -36,14 +37,43 @@ func _physics_process(delta: float) -> void:
 	if player.cooldown <= 0.0:
 		var c: Dictionary = player.contact(ball.pos)
 		if c["hit"]:
-			var target: Vector3 = player.pos + player.aim() * 2.5
-			target.z = 0.12
-			ball.launch_to(target, float(c["flight"]))
+			ball.launch_to(_touch_target(), float(c["flight"]))
 			player.cooldown = Rules.TOUCH_COOLDOWN
 			juggles += 1
 			best = maxi(best, juggles)
 			last_zone = String(c["zone"])
 			_update_label()
+
+
+## Aimed touches go exactly where you point. Neutral ones drift a step or two away,
+## so keeping the ball up always takes either aim or movement.
+func _touch_target() -> Vector3:
+	var offset: Vector3 = player.aim() * Rules.AIM_DISTANCE
+	if offset.is_zero_approx():
+		offset = _neutral_drift()
+	var target: Vector3 = player.pos + offset
+	target.z = 0.12
+	return target
+
+
+## Random step, mirrored where it would leave our half, so it stays reachable
+## without shrinking back into the player's own reach.
+func _neutral_drift() -> Vector3:
+	var distance: float = randf_range(Rules.NEUTRAL_DRIFT_MIN, Rules.NEUTRAL_DRIFT_MAX)
+	var drift: Vector3 = Vector3.RIGHT.rotated(Vector3.BACK, randf() * TAU) * distance
+	var landing: Vector3 = player.pos + drift
+	if landing.x < -Rules.COURT_HALF_LENGTH or landing.x > 0.0:
+		drift.x = -drift.x
+	if absf(landing.y) > Rules.COURT_HALF_WIDTH:
+		drift.y = -drift.y
+	return drift
+
+
+func _on_ball_landed() -> void:
+	if juggles == 0:
+		return
+	juggles = 0
+	_update_label()
 
 
 func _unhandled_input(event: InputEvent) -> void:

@@ -288,7 +288,7 @@ then the ball and players by depth.
 real gravity; it reads far better on screen) · ball radius 0.11 m · horizontal drag 0.15 · ground
 restitution 0.62 · sand friction 0.85 · leave 0.15 s between touches.
 
-**What the build changed, and why** — three things the plan got wrong or left implicit:
+**What the build changed, and why** — four things the plan got wrong or left implicit:
 
 1. **Drag has to be horizontal-only, or the solver lies.** Applying drag to all three axes while
    solving analytically lands the ball 47 cm short and 34 cm high on a 1.4 s flight. Restricting
@@ -300,6 +300,9 @@ restitution 0.62 · sand friction 0.85 · leave 0.15 s between touches.
    net body almost transparent (5% fill), or the far court is unreadable.
 3. **The ball has to spawn on the player.** A ball that drops 1 m away demonstrates nothing on the
    first run. Spawn it directly above, so the first thing you feel is a touch.
+4. **A neutral touch can't return to the player (v0.1.1).** Aimed back at your own feet, the ball
+   headers itself forever with no input, and the ten-juggle gate proves nothing. Neutral touches now
+   land 1.0–1.8 m away; aimed touches stay exact, so aiming is what earns control.
 
 **Ball** (`_physics_process`): `vel.z += g * delta`, `vel *= 1.0 - drag * delta`, `pos += vel *
 delta`, ground bounce when `pos.z < radius` (reflect z, apply restitution, damp horizontal by

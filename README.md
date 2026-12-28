@@ -1,7 +1,7 @@
 # Footvolley
 
 A 2v2 footvolley game in Godot 4 — being built in public, one playable rung at a time.
-**Project version: 0.1.0. Current state: v0.1**, the contact prototype. No rules, no AI, no opponents yet.
+**Project version: 0.1.1. Current state: v0.1**, the contact prototype. No rules, no AI, no opponents yet.
 
 ![v0.1 court](docs/v0.1-court.png)
 
@@ -26,7 +26,9 @@ stdout — headless runs and test output land there.
 | `R` | reset the ball above you |
 
 Contact is automatic: walk into the ball (or let it fall on you) and it comes off your
-feet, chest or head with a different arc. Hold a direction as you touch to steer it.
+feet, chest or head with a different arc. Hold a direction as you touch to steer it exactly;
+with no direction held it drifts a step or two away, so you have to chase it. The juggle
+count resets when the ball hits the sand.
 
 ## Layout
 
@@ -59,7 +61,8 @@ godot_console --headless --path . res://tests/selftest.tscn
 ```
 
 Checks the projection puts the court on screen, the ball simulates without exploding,
-and `launch_to()` arrives within a centimetre of its target.
+`launch_to()` arrives within 2 cm of its target, the ball redraws, drops reset the count, and
+juggling needs movement but stays playable. Exits non-zero if any check fails.
 
 ## Next
 

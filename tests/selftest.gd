@@ -1,53 +1,112 @@
 extends Node
-## Headless check: does the projection put the court where we think, does the
-## ball simulate without exploding, and does launch_to() actually arrive?
+## Headless regression check. Exits 1 if any check fails.
 ## Run: godot --headless --path . res://tests/selftest.tscn
 
+const DT := 1.0 / 60.0
+
+var main: Node2D
+var court: Node2D
+var ball: Node2D
+var player: Node2D
+var failures := 0
+var ball_draws := 0
+
+
 func _ready() -> void:
-	var main: Node = load("res://main.tscn").instantiate()
+	seed(1)
+	main = load("res://main.tscn").instantiate()
 	add_child(main)
 	main.set_physics_process(false)  # we drive the simulation by hand
+	court = main.get_node("Court")
+	ball = main.get_node("Ball")
+	player = main.get_node("Player")
 
-	var court: Node2D = main.get_node("Court")
-	var ball: Node2D = main.get_node("Ball")
+	_test_projection()
+	_test_drop()
+	_test_launch_accuracy()
+	_test_idle_does_not_juggle()
+	_test_landing_resets_count()
+	_test_chasing_sustains_juggle()
+	await _test_ball_redraws()
 
-	print("--- projection ---")
-	print("near baseline : ", court.project(Vector3(-8.0, 0.0, 0.0)))
-	print("far baseline  : ", court.project(Vector3(8.0, 0.0, 0.0)))
-	print("net, at ground: ", court.project(Vector3(0.0, 0.0, 0.0)))
-	print("net, at 2.2m  : ", court.project(Vector3(0.0, 0.0, Rules.NET_HEIGHT)))
-	print("left sideline : ", court.project(Vector3(-8.0, -4.0, 0.0)))
-	print("right sideline: ", court.project(Vector3(-8.0, 4.0, 0.0)))
+	print("SELFTEST OK" if failures == 0 else "SELFTEST FAILED: %d" % failures)
+	get_tree().quit(mini(failures, 1))
 
-	print("--- drop test ---")
+
+func _check(label: String, passed: bool, detail: Variant) -> void:
+	print("%s  %s  (%s)" % ["ok  " if passed else "FAIL", label, detail])
+	if not passed:
+		failures += 1
+
+
+func _test_projection() -> void:
+	var screen := Rect2(Vector2.ZERO, Rules.VIEW_SIZE)
+	for x: float in [-Rules.COURT_HALF_LENGTH, Rules.COURT_HALF_LENGTH]:
+		for y: float in [-Rules.COURT_HALF_WIDTH, Rules.COURT_HALF_WIDTH]:
+			var p: Vector2 = court.project(Vector3(x, y, 0.0))
+			_check("court corner on screen", screen.has_point(p), p)
+
+
+func _test_drop() -> void:
 	ball.pos = Vector3(-4.0, 0.0, 3.0)
 	ball.vel = Vector3.ZERO
-	var min_z := 999.0
-	var bounces := 0
-	var prev_vz := 0.0
 	for i in range(600):
-		ball.tick(1.0 / 60.0)
-		min_z = minf(min_z, ball.pos.z)
-		if prev_vz < -0.5 and ball.vel.z > 0.5:
-			bounces += 1
-		prev_vz = ball.vel.z
-		if is_nan(ball.pos.x) or is_nan(ball.pos.z):
-			print("FAIL: NaN at tick ", i)
-			break
-	print("after 10s: pos=", ball.pos, "  min_z=", snappedf(min_z, 0.001), "  bounces=", bounces)
+		ball.tick(DT)
+	_check("dropped ball comes to rest",
+			ball.pos.is_equal_approx(Vector3(-4.0, 0.0, Rules.BALL_RADIUS)), ball.pos)
 
-	print("--- launch_to accuracy ---")
-	ball.pos = Vector3(-4.0, 0.0, 1.0)
-	ball.vel = Vector3.ZERO
+
+func _test_launch_accuracy() -> void:
 	var target := Vector3(-1.0, 1.0, 0.12)
 	var flight := 1.4
+	ball.pos = Vector3(-4.0, 0.0, 1.0)
 	ball.launch_to(target, flight)
-	var ticks := int(flight * 60.0)
-	for i in range(ticks):
-		ball.tick(1.0 / 60.0)
-	print("target      : ", target)
-	print("arrived     : ", ball.pos)
-	print("error (m)   : ", snappedf(ball.pos.distance_to(target), 0.001))
+	for i in range(roundi(flight / DT)):
+		ball.tick(DT)
+	var error: float = ball.pos.distance_to(target)
+	_check("launch_to lands within 2 cm", error < 0.02, error)
 
-	print("SELFTEST OK")
-	get_tree().quit()
+
+func _test_idle_does_not_juggle() -> void:
+	# centre, net and corners: drift is mirrored at the edges
+	for spot: Vector3 in [Vector3(-3, 0, 0), Vector3(-0.05, 0, 0),
+			Vector3(-8, -4, 0), Vector3(-8, 4, 0), Vector3(-0.05, 4, 0)]:
+		var worst := 0
+		for attempt in range(50):
+			player.pos = spot
+			main._reset_ball()
+			main.best = 0
+			for i in range(180):
+				main._physics_process(DT)
+			worst = maxi(worst, main.best)
+		_check("standing still gets one touch at %s" % spot, worst == 1, worst)
+
+
+func _test_landing_resets_count() -> void:
+	player.pos = Vector3(-3.0, 0.0, 0.0)
+	main._reset_ball()
+	main.juggles = 5
+	ball.pos = Vector3(-7.0, 3.0, 2.0)
+	for i in range(60):
+		main._physics_process(DT)
+	_check("landing resets the count", main.juggles == 0, main.juggles)
+
+
+## A player who simply runs under the ball at normal speed must be able to keep it up.
+func _test_chasing_sustains_juggle() -> void:
+	player.pos = Vector3(-3.0, 0.0, 0.0)
+	main._reset_ball()
+	main.best = 0
+	for i in range(3600):
+		var under := Vector3(ball.pos.x, ball.pos.y, player.pos.z)
+		player.pos = player.pos.move_toward(under, Rules.PLAYER_SPEED * DT)
+		main._physics_process(DT)
+	_check("chasing the ball sustains 10+", main.best >= 10, main.best)
+
+
+func _test_ball_redraws() -> void:
+	ball.draw.connect(func() -> void: ball_draws += 1)
+	for i in range(10):
+		ball.tick(DT)
+		await get_tree().process_frame
+	_check("ball redraws as it moves", ball_draws >= 9, ball_draws)
