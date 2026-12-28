@@ -5,6 +5,9 @@ extends RefCounted
 
 # pos.x = along court, pos.y = across court, pos.z = height above sand
 var pos := Vector3(-3.0, 0.0, 0.0)
+## +1 plays our half and faces +x, -1 the far half. Intents are always as the player
+## sees them, so controllers never care which side they are on.
+var facing := 1.0
 var vz := 0.0
 var cooldown := 0.0
 var passe := Passe.new()
@@ -17,14 +20,19 @@ const ZONES := [
 ]
 
 
+func _init(side := 1.0) -> void:
+	facing = side
+	pos.x *= side
+
+
 func step(intent: PlayerIntent, delta: float) -> void:
 	cooldown = maxf(cooldown - delta, 0.0)
 
-	pos.x += intent.move.x * Rules.PLAYER_SPEED * delta
-	pos.y += intent.move.y * Rules.PLAYER_SPEED * delta
+	pos.x += intent.move.x * facing * Rules.PLAYER_SPEED * delta
+	pos.y += intent.move.y * facing * Rules.PLAYER_SPEED * delta
 
-	# stay on our own half
-	pos.x = clampf(pos.x, -Rules.COURT_HALF_LENGTH, -0.05)
+	# stay on their own half
+	pos.x = clampf(pos.x * facing, -Rules.COURT_HALF_LENGTH, -0.05) * facing
 	pos.y = clampf(pos.y, -Rules.COURT_HALF_WIDTH, Rules.COURT_HALF_WIDTH)
 
 	if intent.jump and pos.z <= 0.001 and vz <= 0.0:

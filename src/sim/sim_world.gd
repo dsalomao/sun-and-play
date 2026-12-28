@@ -4,11 +4,26 @@ extends RefCounted
 ## resolves passes (see Passe). No nodes, no Input — safe to run headless at any speed.
 
 signal touched(player_index: int, zone: String)
+signal served(player_index: int)
 signal ball_landed
 
 var ball := BallSim.new()
 var players: Array[PlayerSim] = []
 var rng := RandomNumberGenerator.new()  # neutral-touch drift; seed it in tests
+
+var server := -1       # index of the player about to serve, -1 during a rally
+var ball_live := true  # false once a rally is decided: nobody can play the ball
+
+
+## Put the ball in a player's hands. It stays there until they release a passe.
+func begin_serve(index: int) -> void:
+	server = index
+	ball_live = true
+	var player: PlayerSim = players[index]
+	player.passe.reset()
+	player.pos = Serve.spot(0.0, player.facing)
+	player.vz = 0.0
+	_hold_ball(player)
 
 
 ## `intents[i]` drives `players[i]`.
@@ -17,17 +32,43 @@ func step(delta: float, intents: Array) -> void:
 		players[i].step(intents[i], delta)
 		players[i].passe.update(intents[i], delta)
 
+	if server >= 0:
+		_step_serve()
+		return
+
 	ball.tick(delta)
 	if ball.landed:
 		ball_landed.emit()
 
+	if not ball_live:
+		return
 	for i in players.size():
 		var player: PlayerSim = players[i]
 		if player.cooldown > 0.0 or not player.passe.can_fire():
 			continue
 		var c: Dictionary = player.contact(ball.pos)
 		if c["hit"]:
-			ball.launch_to(player.passe.fire(player.pos, ball.pos, rng), float(c["flight"]))
+			ball.launch_to(player.passe.fire(player.pos, player.facing, ball.pos, rng), float(c["flight"]))
 			player.cooldown = Rules.TOUCH_COOLDOWN
 			touched.emit(i, String(c["zone"]))
 			return  # one touch per tick
+
+
+func _step_serve() -> void:
+	var player: PlayerSim = players[server]
+	player.pos.x = Serve.spot(0.0, player.facing).x  # only sideways along the end line
+	player.pos.z = 0.0
+	player.vz = 0.0
+	_hold_ball(player)
+	if not player.passe.can_fire():
+		return
+	ball.launch_to(player.passe.fire_serve(player.pos, player.facing), Rules.SERVE_FLIGHT)
+	player.cooldown = Rules.TOUCH_COOLDOWN
+	var index := server
+	server = -1
+	served.emit(index)
+
+
+func _hold_ball(player: PlayerSim) -> void:
+	ball.pos = Serve.ball_spot(player.pos, player.facing)
+	ball.vel = Vector3.ZERO

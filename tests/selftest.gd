@@ -29,7 +29,9 @@ func _ready() -> void:
 	_test_passe_arrows()
 	_test_chasing()
 	_test_sim_world()
-	_test_feeder()
+	_test_far_side()
+	_test_serve()
+	_test_computer_serve()
 	_test_game_flow()
 
 	if failures > 0:
@@ -158,7 +160,7 @@ func _test_neutral_passe() -> void:
 		var rng := RandomNumberGenerator.new()
 		for seed_value in range(50):
 			rng.seed = seed_value
-			var target: Vector3 = Passe.target(spot, Vector2.ZERO, 1.0, rng)
+			var target: Vector3 = Passe.target(spot, 1.0, Vector2.ZERO, 1.0, rng)
 			var drift: float = Vector2(target.x - spot.x, target.y - spot.y).length()
 			in_range = in_range and drift > Rules.NEUTRAL_DRIFT_MIN - 0.001 \
 					and drift < Rules.NEUTRAL_DRIFT_MAX + 0.001
@@ -352,75 +354,162 @@ func _test_sim_world() -> void:
 			"ball_landed matches ground arrivals (got %d, expected %d)" % [landed[0], expected])
 
 
-func _test_feeder() -> void:
-	print("--- feeder (50 seeded passes) ---")
-	var feeder := Feeder.new()
-	var receiver := Vector3(-3.0, 0.0, 0.0)
-	var starts_far := true
-	var clears_net := true
-	var lands_near := true
-	for seed_value in range(50):
-		feeder.rng.seed = seed_value
-		var ball := BallSim.new()
-		feeder.feed(ball, receiver)
-		starts_far = starts_far and ball.pos.x > 0.0
-		var crossed := false
-		for i in range(int(Rules.FEED_FLIGHT / DT)):
-			var before: float = ball.pos.x
-			ball.tick(DT)
-			if not crossed and before > 0.0 and ball.pos.x <= 0.0:
-				crossed = true
-				clears_net = clears_net and ball.pos.z > Rules.NET_HEIGHT
-		var flat := Vector2(ball.pos.x - receiver.x, ball.pos.y - receiver.y)
-		lands_near = lands_near and ball.pos.x < 0.0 \
-				and flat.length() < Rules.FEED_JITTER * 1.5 + 1.0
-		clears_net = clears_net and crossed
-	_check(starts_far, "every pass starts on the far half")
-	_check(clears_net, "every pass clears the net")
-	_check(lands_near, "every pass arrives near the receiver")
+## A player on the far half is the same player, turned around.
+func _test_far_side() -> void:
+	print("--- far side ---")
+	var near := PlayerSim.new(1.0)
+	var far := PlayerSim.new(-1.0)
+	var intent := PlayerIntent.new()
+	intent.move = Vector2(0.6, 0.8)
+	for i in range(200):
+		near.step(intent, DT)
+		far.step(intent, DT)
+	_check(far.pos.is_equal_approx(Vector3(-near.pos.x, -near.pos.y, near.pos.z)), "moves mirrored")
+	_check(far.pos.x > 0.0, "stays on the far half")
+	var there: Vector3 = Passe.target(Vector3(3, 0, 0), -1.0, Vector2(1, 0), 0.0, null)
+	_check(there.x < 3.0, "its forward passe goes toward the net")
+
+
+## One player with the ball in hand on the given side.
+func _serve_world(facing: float) -> SimWorld:
+	var world := SimWorld.new()
+	world.players.append(PlayerSim.new(facing))
+	world.begin_serve(0)
+	return world
+
+
+## Hold for `ticks`, release, and follow the serve. {landing, net_height}
+func _serve_result(world: SimWorld, aim: Vector2, ticks: int) -> Dictionary:
+	for i in range(ticks):
+		world.step(DT, [_press(aim)])
+	world.step(DT, [_let_go()])
+	var net_height := -1.0
+	for i in range(240):
+		var before: float = world.ball.pos.x
+		world.ball.tick(DT)
+		if signf(before) != signf(world.ball.pos.x) and net_height < 0.0:
+			net_height = world.ball.pos.z
+		if world.ball.landed:
+			break
+	return {"landing": world.ball.pos, "net_height": net_height}
+
+
+func _test_serve() -> void:
+	print("--- saque ---")
+	var forward := Vector2(1, 0)
+	var world := _serve_world(1.0)
+	var counts := [0, 0]
+	world.served.connect(func(_i: int) -> void: counts[0] += 1)
+	world.touched.connect(func(_i: int, _zone: String) -> void: counts[1] += 1)
+	var run := _press(forward)
+	run.move = Vector2(1.0, 1.0)
+	for i in range(30):
+		world.step(DT, [run])
+	var server: PlayerSim = world.players[0]
+	_check(server.pos.x == -Rules.COURT_HALF_LENGTH and server.pos.y > 1.0,
+			"the server slides along the end line only")
+	_check(world.ball.pos.distance_to(server.pos) < 0.6 and world.server == 0, "the ball stays in hand")
+	world.step(DT, [_let_go()])
+	_check(counts[0] == 1 and counts[1] == 0 and world.server == -1, "releasing serves, once")
+
+	for facing: float in [1.0, -1.0]:
+		var side: String = "near" if facing > 0.0 else "far"
+		var tap: Dictionary = _serve_result(_serve_world(facing), forward, 1)
+		var middle: Dictionary = _serve_result(_serve_world(facing), forward, 29)
+		var full: Dictionary = _serve_result(_serve_world(facing), forward, 90)
+		_check(tap["landing"].x * facing < 0.0, "%s: a tap falls short" % side)
+		_check(middle["landing"].x * facing > 2.0 and middle["net_height"] > Rules.NET_HEIGHT,
+				"%s: a medium saque clears the net" % side)
+		_check(full["landing"].x * facing > 6.8 and full["landing"].x * facing < Rules.COURT_HALF_LENGTH,
+				"%s: a full saque lands deep but in (%.1f)" % [side, full["landing"].x])
+		_check(absf(full["landing"].y) < 0.01, "%s: straight ahead is straight" % side)
+		var diagonal: Vector3 = _serve_result(_serve_world(facing), Vector2(1, 1), 29)["landing"]
+		var sideways: Vector3 = _serve_result(_serve_world(facing), Vector2(0, 1), 29)["landing"]
+		var left: Vector3 = _serve_result(_serve_world(facing), Vector2(1, -1), 29)["landing"]
+		_check(diagonal.y * facing > 1.5 and sideways.y * facing > diagonal.y * facing + 1.0,
+				"%s: diagonal is angled, sideways more" % side)
+		_check(absf(left.y + diagonal.y) < 0.01, "%s: left mirrors right" % side)
+
+
+func _test_computer_serve() -> void:
+	print("--- computer saque (100 seeded) ---")
+	var good := true
+	var clears := true
+	var spots: Array = []
+	var strengths: Array = []
+	for seed_value in range(100):
+		var world := _serve_world(-1.0)
+		var computer := ComputerServer.new()
+		computer.rng.seed = seed_value
+		computer.begin(world.players[0])
+		var net_height := -1.0
+		for i in range(400):
+			var before: float = world.ball.pos.x
+			world.step(DT, [computer.read(world.players[0], world.server == 0, DT)])
+			if before > 0.0 and world.ball.pos.x <= 0.0:
+				net_height = world.ball.pos.z
+			if world.ball.landed:
+				break
+		var p: Vector3 = world.ball.pos
+		good = good and world.ball.landed and p.x < -1.0 and p.x > -Rules.COURT_HALF_LENGTH \
+				and absf(p.y) < Rules.COURT_HALF_WIDTH
+		clears = clears and net_height > Rules.NET_HEIGHT
+		spots.append(p.y)
+		strengths.append(world.players[0].passe.last_strength)
+	_check(good, "every saque lands in on our half")
+	_check(clears, "every saque clears the net")
+	_check(spots.max() - spots.min() > 4.0, "directions vary")
+	_check(strengths.max() - strengths.min() > 0.3, "strengths vary (%.2f to %.2f)"
+			% [strengths.min(), strengths.max()])
+
+
+func _run_until(main: Node, done: Callable, limit := 600) -> bool:
+	for i in range(limit):
+		if done.call():
+			return true
+		main._physics_process(DT)
+	return false
 
 
 func _test_game_flow() -> void:
-	print("--- game flow (main.gd, 20 s) ---")
+	print("--- game flow (main.gd) ---")
 	var main: Node = load("res://main.tscn").instantiate()
 	add_child(main)
 	main.set_physics_process(false)  # stepped by hand below
+	var sim: SimWorld = main.sim
 
-	var ball: BallSim = main.sim.ball
-	_check(main.waiting, "starts waiting")
-	main._physics_process(DT)
-	_check(main.waiting and ball.vel == Vector3.ZERO, "ball stays parked with no input")
-
-	Input.action_press("move_forward")
-	main._physics_process(DT)
-	_check(not main.waiting, "first input ends the wait")
-	_check(ball.vel.length() > 1.0, "first input feeds a pass")
-	Input.action_release("move_forward")
-
-	var feeds := 0
-	var nan := false
-	var prev_vel: Vector3 = ball.vel
-	for i in range(1200):
+	for i in range(120):
 		main._physics_process(DT)
-		# a feed is the only thing that puts the ball back on the far half mid-rally
-		if ball.pos.z == 1.0 and ball.pos.x > 0.0 and prev_vel != ball.vel:
-			feeds += 1
-		prev_vel = ball.vel
-		nan = nan or is_nan(ball.pos.x) or is_nan(ball.pos.z)
-	_check(not nan, "no NaN over 20 s")
-	_check(feeds >= 2, "ball is fed again after it dies (feeds: %d)" % feeds)
+	_check(sim.server == main.HUMAN and sim.ball.vel == Vector3.ZERO, "starts on our saque and waits")
 
-	# a passe over the net is seen landing before the next feed, and keeps the count
-	main.juggles = 3
-	main.feed_timer = -1.0
-	ball.pos = Vector3(-1.0, 0.0, 2.0)
-	ball.launch_to(Vector3(5.0, 0.0, 0.12), 1.3)
-	for i in range(90):
+	Input.action_press("passe_forward")
+	for i in range(29):
 		main._physics_process(DT)
-		if ball.landed:
-			break
-	_check(ball.landed and ball.pos.x > 4.5 and main.juggles == 3, "a passe over the net lands and counts")
+	Input.action_release("passe_forward")
+	main._physics_process(DT)
+	_check(sim.server == -1 and main.touches == 0, "arrow serves; a saque is not a touch")
+	main.touches = 3
+	_run_until(main, func() -> bool: return not sim.ball_live)
+	_check(main.touches == 3 and main.next_server == main.HUMAN, "good on the far half: we serve again")
+	_check(_run_until(main, func() -> bool: return sim.server == main.HUMAN), "our next saque starts")
 
-	main._reset_ball()
-	_check(main.waiting and main.juggles == 0, "reset returns to waiting")
+	Input.action_press("passe_forward")
+	main._physics_process(DT)
+	Input.action_release("passe_forward")
+	main._physics_process(DT)
+	_run_until(main, func() -> bool: return not sim.ball_live)
+	_check(main.touches == 0 and main.next_server == main.COMPUTER, "short saque: the computer serves")
+
+	_check(_run_until(main, func() -> bool: return sim.server == main.COMPUTER), "computer gets the ball")
+	_check(_run_until(main, func() -> bool: return sim.server == -1), "computer serves on its own")
+	sim.players[main.HUMAN].pos = Vector3(-8, 4, 0)
+	_run_until(main, func() -> bool: return not sim.ball_live)
+	_check(main.next_server == main.COMPUTER, "not received: the computer serves again")
+
+	for spot: Array in [[Vector3(7.9, 0, 0), true], [Vector3(9, 0, 0), false],
+			[Vector3(3, 5, 0), false], [Vector3(-1, 0, 0), false]]:
+		_check(main._good_on_far_half(spot[0]) == spot[1], "good at %s: %s" % spot)
+
+	main._restart()
+	_check(sim.server == main.HUMAN and main.touches == 0, "reset returns to our saque")
 	main.queue_free()

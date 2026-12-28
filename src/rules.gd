@@ -33,12 +33,16 @@ const PASSE_DISTANCE_MAX := 9.0   ## ...and at full strength
 const PASSE_SWEET_SPOT := 0.25    ## ball this close (seen from above) keeps the whole charge
 const PASSE_POSITION_EDGE := 0.70 ## at this distance the charge is worth nothing
 
-# --- feeder: temporary stand-in for the opponent, removed when the AI lands ---
-const FEED_FROM_X_MIN := 3.0
-const FEED_FROM_X_MAX := 5.5
-const FEED_FLIGHT := 1.0        ## seconds from far side to the receiver; longer arcs leave the screen
-const FEED_JITTER := 0.8        ## how far from the receiver the pass may land
-const FEED_DELAY := 0.8         ## pause before the next pass
+# --- saque ---
+const SERVE_DISTANCE_MIN := 6.0   ## a tap falls short of the net (8 m away)...
+const SERVE_DISTANCE_MAX := 15.3  ## ...full strength lands just inside the far line
+const SERVE_ANGLE_MAX := deg_to_rad(24.0)  ## sideways arrow alone; a diagonal is half of it
+const SERVE_FLIGHT := 1.5
+const SERVE_BALL_HEIGHT := 0.25
+const SERVE_DELAY := 1.0          ## from the ball landing to the next saque
+const COMPUTER_SERVE_PAUSE := 0.6 ## the computer stands still this long before charging
+const COMPUTER_SERVE_X_MIN := 1.8 ## it aims this far past the net...
+const COMPUTER_SERVE_X_MAX := 6.5 ## ...up to here
 
 # --- camera ---
 const VIEW_SIZE := Vector2(1280.0, 720.0)  ## design resolution; stretch mode scales it

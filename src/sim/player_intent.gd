@@ -11,10 +11,6 @@ var aim := Vector2.ZERO
 var passe := false
 
 
-func has_input() -> bool:
-	return not move.is_zero_approx() or jump or passe
-
-
 ## Unit direction of the next passe. Zero when no direction is held.
 func aim_direction() -> Vector2:
 	return aim.normalized()

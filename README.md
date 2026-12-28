@@ -24,14 +24,16 @@ stdout — headless runs and test output land there.
 | `W` `A` `S` `D` | move |
 | Arrows | passe: hold to charge in that direction, release when the ball reaches you |
 | `Space` | jump |
-| `R` | back to the waiting state |
+| `R` | back to your saque |
 
 You have to play the ball yourself. Run to it holding an arrow; the longer you hold, the further
 the passe goes, and the marker on the sand shows where. Let go as the ball reaches you: early plays
 it off the head, late off the feet. The charge only counts in full if you are right under the ball.
 
-The ball waits on the far side until you press any control, then a stand-in opponent throws it at
-you. It throws another each time the ball lands.
+You start with the saque: `A` / `D` pick the spot on the end line, then hold an arrow for direction
+and strength and let go. Up is straight, a diagonal is angled, a sideways arrow alone is wider. If
+the ball lands in on the far half you serve again; otherwise the computer serves, drawing its own
+direction and strength. The computer does not play the ball yet.
 
 ## Layout
 
@@ -41,8 +43,8 @@ Details and rationale: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Specs: [doc
 project.godot          renderer, window, input actions
 main.tscn              Main / Field / HUD
 src/rules.gd           every tunable number, in one place
-src/sim/               pure logic, no nodes: BallSim, PlayerSim, Passe, SimWorld, PlayerIntent, Feeder
-src/control/           HumanController: InputMap -> PlayerIntent
+src/sim/               pure logic, no nodes: BallSim, PlayerSim, Passe, Serve, SimWorld, PlayerIntent
+src/control/           HumanController, ComputerServer -> PlayerIntent
 src/view/              read-only drawing: CourtProjection, CourtView, BallView, PlayerView, PasseView, FieldView
 src/main.gd            game flow and HUD
 tests/selftest.tscn    headless asserting test
@@ -66,7 +68,7 @@ godot_console --headless --path . res://tests/selftest.tscn
 ```
 
 Asserts the projection, ball physics, launch accuracy (within 2 cm), input actions, touch
-resolution, the feeder, and a 20 s run of the game flow. Exits non-zero on any failure.
+resolution, the passe, the saque from both sides, and the game flow. Exits non-zero on any failure.
 
 ## Next
 
