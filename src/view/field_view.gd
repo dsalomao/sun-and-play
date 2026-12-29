@@ -7,6 +7,7 @@ const NET := -1
 const BALL := -2
 
 var sim: SimWorld = null
+var active := -1  ## the player being controlled, ringed on the sand
 
 
 func _process(_delta: float) -> void:
@@ -20,6 +21,8 @@ func _draw() -> void:
 	CourtView.draw_ground(self)
 	if not sim.ball_live and sim.ball.landing.is_finite():
 		BallView.draw_landing(self, sim.ball.landing)
+	if active >= 0:
+		PlayerView.draw_active(self, sim.players[active])
 	for i in sim.players.size():
 		PasseView.draw_aim(self, sim.players[i], i == sim.server)
 
@@ -36,6 +39,6 @@ func _draw() -> void:
 			BALL:
 				BallView.draw(self, sim.ball)
 			_:
-				PlayerView.draw(self, sim.players[int(item[1])])
+				PlayerView.draw(self, sim.players[int(item[1])], int(item[1]) >= 2)
 				PasseView.draw_charge(self, sim.players[int(item[1])])
 	BallView.draw_above_screen(self, sim.ball)

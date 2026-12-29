@@ -2,7 +2,7 @@
 
 A 2v2 footvolley game in Godot 4 — being built in public, one playable rung at a time.
 **Project version: 0.1.0. Current state: v0.1**, the contact prototype, plus the net, faults and scoring of v0.2
-and the computer opponent of v0.3. One player per side for now.
+and the computer opponent of v0.3. You have two players; the computer is still alone.
 
 ![v0.1 court](docs/v0.1-court.png)
 
@@ -24,12 +24,16 @@ stdout — headless runs and test output land there.
 |---|---|
 | `W` `A` `S` `D` | move |
 | Arrows | passe: hold to charge in that direction, release when the ball reaches you |
+| `E` | swap to your other player |
 | `Space` | jump |
 | `R` | new match |
 
 You have to play the ball yourself. Run to it holding an arrow; the longer you hold, the further
 the passe goes, and the marker on the sand shows where. Let go as the ball reaches you: early plays
 it off the head, late off the feet. The charge only counts in full if you are right under the ball.
+
+You control the player with the yellow ring. The other one waits on their side of the court and does
+not play on their own: send them the ball, swap, and play it.
 
 You start with the saque: `A` / `D` pick the spot on the end line, then hold an arrow for direction
 and strength and let go. Up is straight, a diagonal is angled, a sideways arrow alone is wider. If
@@ -55,7 +59,7 @@ main.tscn              Main / Field / HUD
 src/rules.gd           every tunable number, in one place
 src/sim/               pure logic, no nodes: BallSim, PlayerSim, Passe, Serve, SimWorld, PlayerIntent,
                        Referee, MatchScore, Match
-src/control/           HumanController, AiController (with ComputerServer for its saque) -> PlayerIntent
+src/control/           HumanController, TeamController (swap), AiController (with ComputerServer for its saque) -> PlayerIntent
 src/view/              read-only drawing: CourtProjection, CourtView, BallView, PlayerView, PasseView, FieldView
 src/main.gd            wiring and HUD
 tests/selftest.tscn    headless asserting test
@@ -83,4 +87,4 @@ resolution, the passe, the saque from both sides, the net, faults, score, the co
 
 ## Next
 
-The second player and swap. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §4.
+A teammate that positions and plays on its own. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §4.

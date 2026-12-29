@@ -1,8 +1,10 @@
 extends Node2D
 ## Wires the controllers, the Match and the views together, and writes the HUD.
 
+# teams, and the first player of each
 const HUMAN := 0
 const COMPUTER := 1
+const TEAMMATE := 2
 
 const CALLS := {
 	"ace": "ACE", "down": "BALL DOWN", "out": "OUT", "net": "NET", "short": "SHORT",
@@ -15,15 +17,15 @@ const CALLS := {
 @onready var score_label: Label = $HUD/Score
 @onready var call_label: Label = $HUD/Call
 
-var game := Match.new()
-var human := HumanController.new()
+var game := Match.new(true)
+var team := TeamController.new([HUMAN, TEAMMATE])
 var computer := AiController.new(COMPUTER)
 
 var touches := 0  # ours, this rally
 var best := 0
 var last_shot := "-"
 
-var _intents: Array = [null, null]
+var _intents: Array = [null, null, null]
 
 
 func _ready() -> void:
@@ -50,7 +52,8 @@ func _restart() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	_intents[HUMAN] = human.read()
+	team.read(game.world, delta, _intents)
+	field.active = team.active
 	_intents[COMPUTER] = computer.read(game.world, delta)
 	game.step(delta, _intents)
 
@@ -67,7 +70,7 @@ func _on_served(player_index: int) -> void:
 
 
 func _on_touched(player_index: int, zone: String) -> void:
-	if player_index == HUMAN:
+	if player_index != COMPUTER:
 		touches += 1
 		best = maxi(best, touches)
 	last_shot = _describe(zone, player_index)
@@ -95,6 +98,8 @@ func _call_text(winner: int) -> String:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("reset_ball"):
 		_restart()
+	elif event.is_action_pressed("swap_player"):
+		team.swap()
 
 
 func _describe(what: String, player_index: int) -> String:
@@ -104,8 +109,8 @@ func _describe(what: String, player_index: int) -> String:
 
 
 func _update_hud() -> void:
-	var help := "WASD move    SPACE jump    hold an ARROW to charge a passe that way, release at the ball    R new match"
-	if game.world.server == HUMAN:
+	var help := "WASD move    E swap player    SPACE jump    hold an ARROW to charge a passe, release at the ball    R new match"
+	if game.world.server == HUMAN or game.world.server == TEAMMATE:
 		help = "YOUR SAQUE    A D choose the spot    hold an ARROW for direction and strength, release to serve"
 	elif game.world.server == COMPUTER:
 		help = "COMPUTER'S SAQUE    get ready to receive"

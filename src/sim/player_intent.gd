@@ -9,6 +9,8 @@ var jump := false
 var aim := Vector2.ZERO
 ## Held = charging a passe, released = play the ball.
 var passe := false
+## Stop charging without playing the ball.
+var cancel := false
 
 
 ## Unit direction of the next passe. Zero when no direction is held.
