@@ -12,6 +12,14 @@ static func draw_active(ci: CanvasItem, player: PlayerSim) -> void:
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
+## "MINE!" beside the head, clear of the ball, so you know to leave it.
+static func draw_call(ci: CanvasItem, player: PlayerSim) -> void:
+	var from: Vector2 = P.project(player.pos + Vector3(0.0, Rules.PLAYER_WIDTH * 0.7, 1.4))
+	var font: Font = ThemeDB.fallback_font
+	ci.draw_string_outline(font, from, "MINE!", HORIZONTAL_ALIGNMENT_LEFT, -1.0, 24, 8, Color(0.1, 0.1, 0.15, 0.9))
+	ci.draw_string(font, from, "MINE!", HORIZONTAL_ALIGNMENT_LEFT, -1.0, 24, Color(1.0, 0.85, 0.2))
+
+
 ## `second`: the other player of a team, in a lighter shirt.
 static func draw(ci: CanvasItem, player: PlayerSim, second := false) -> void:
 	var pos: Vector3 = player.pos

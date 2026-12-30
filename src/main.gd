@@ -5,6 +5,7 @@ extends Node2D
 const HUMAN := 0
 const COMPUTER := 1
 const TEAMMATE := 2
+const COMPUTER_MATE := 3
 
 const CALLS := {
 	"ace": "ACE", "down": "BALL DOWN", "out": "OUT", "net": "NET", "short": "SHORT",
@@ -17,15 +18,19 @@ const CALLS := {
 @onready var score_label: Label = $HUD/Score
 @onready var call_label: Label = $HUD/Call
 
-var game := Match.new(true)
+var swappable := Rules.SWAPPABLE_PLAYERS  # set before entering the tree
+var game := Match.new(2)
+var computers := {}  # player index -> AiController
+
+# ours: `team` when swappable, else `human` and an AiController in `computers`
 var team := TeamController.new([HUMAN, TEAMMATE])
-var computer := AiController.new(COMPUTER)
+var human := HumanController.new()
 
 var touches := 0  # ours, this rally
 var best := 0
 var last_shot := "-"
 
-var _intents: Array = [null, null, null]
+var _intents: Array = [null, null, null, null]
 
 
 func _ready() -> void:
@@ -33,7 +38,14 @@ func _ready() -> void:
 	game.world.served.connect(_on_served)
 	game.serve_started.connect(_on_serve_started)
 	game.rally_ended.connect(_on_rally_ended)
-	computer.rng.randomize()
+	var claim := Claim.new()
+	computers[COMPUTER] = AiController.new(COMPUTER, claim)
+	computers[COMPUTER_MATE] = AiController.new(COMPUTER_MATE, claim)
+	if not swappable:
+		computers[TEAMMATE] = AiController.new(TEAMMATE, Claim.new(HUMAN))
+		computers[TEAMMATE].level = Rules.AI_LEVELS[Rules.TEAMMATE_LEVEL]
+	for index: int in computers:
+		computers[index].rng.randomize()
 	game.world.rng.randomize()
 	field.sim = game.world
 	label.add_theme_font_size_override("font_size", 22)
@@ -52,9 +64,14 @@ func _restart() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	team.read(game.world, delta, _intents)
-	field.active = team.active
-	_intents[COMPUTER] = computer.read(game.world, delta)
+	if swappable:
+		team.read(game.world, delta, _intents)
+	else:
+		_intents[HUMAN] = human.read()
+	for index: int in computers:
+		_intents[index] = computers[index].read(game.world, delta)
+	field.active = team.active if swappable else HUMAN
+	field.caller = TEAMMATE if not swappable and computers[TEAMMATE].has_ball() else -1
 	game.step(delta, _intents)
 
 
@@ -70,7 +87,7 @@ func _on_served(player_index: int) -> void:
 
 
 func _on_touched(player_index: int, zone: String) -> void:
-	if player_index != COMPUTER:
+	if player_index % 2 == HUMAN:
 		touches += 1
 		best = maxi(best, touches)
 	last_shot = _describe(zone, player_index)
@@ -109,10 +126,13 @@ func _describe(what: String, player_index: int) -> String:
 
 
 func _update_hud() -> void:
-	var help := "WASD move    E swap player    SPACE jump    hold an ARROW to charge a passe, release at the ball    R new match"
-	if game.world.server == HUMAN or game.world.server == TEAMMATE:
+	var help := "WASD move%s    SPACE jump    hold an ARROW to charge a passe, release at the ball    R new match" \
+			% ("    E swap player" if swappable else "")
+	if game.world.server == HUMAN or (swappable and game.world.server == TEAMMATE):
 		help = "YOUR SAQUE    A D choose the spot    hold an ARROW for direction and strength, release to serve"
-	elif game.world.server == COMPUTER:
+	elif game.world.server == TEAMMATE:
+		help = "YOUR TEAMMATE'S SAQUE    get into position"
+	elif game.world.server >= 0:
 		help = "COMPUTER'S SAQUE    get ready to receive"
 	label.text = "TOUCHES  %d      BEST  %d      LAST  %s" % [touches, best, last_shot]
 	help_label.text = help

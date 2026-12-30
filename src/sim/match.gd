@@ -2,7 +2,7 @@ class_name Match
 extends RefCounted
 ## The match: SERVE -> RALLY -> POINT -> SERVE ... -> OVER. Owns the world, the referee and
 ## the score, and decides who serves. No nodes, so a whole match can run in a test.
-## Players 0 and 1 are one per team, and a teammate follows: the team is always index % 2.
+## Players 0 and 1 are one per team, and their teammates follow: the team is always index % 2.
 
 signal serve_started(player_index: int)
 signal rally_ended(winner: int)
@@ -22,13 +22,14 @@ var _server_of: Array[int] = [0, 1]  # the player whose turn it is, per team
 var _has_served: Array[bool] = [false, false]
 
 
-func _init(with_teammate := false) -> void:
+func _init(per_team := 1) -> void:
 	world.players.append(PlayerSim.new(1.0))
 	world.players.append(PlayerSim.new(-1.0))
-	if with_teammate:
-		var mate := PlayerSim.new(1.0)
-		mate.pos = Vector3(-Rules.TEAM_HOME_X, Rules.TEAM_HOME_Y, 0.0)
-		world.players.append(mate)
+	if per_team == 2:
+		for side: float in [1.0, -1.0]:
+			var mate := PlayerSim.new(side)
+			mate.pos = Vector3(-Rules.TEAM_HOME_X, Rules.TEAM_HOME_Y, 0.0) * side
+			world.players.append(mate)
 	world.served.connect(_on_served)
 	world.touched.connect(func(i: int, _zone: String) -> void:
 		referee.ball_touched(Referee.team_of(world.players[i])))

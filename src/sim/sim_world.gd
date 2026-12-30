@@ -15,12 +15,14 @@ var rng := RandomNumberGenerator.new()  # neutral-touch drift; seed it in tests
 
 var server := -1       # index of the player about to serve, -1 during a rally
 var last_player := -1  # who served or played the ball last
+var team_touches := 0  # in a row by the team of last_player; a saque is not one
 var ball_live := true  # false once a rally is decided: nobody can play the ball
 
 
 ## Put the ball in a player's hands. It stays there until they release a passe.
 func begin_serve(index: int) -> void:
 	server = index
+	team_touches = 0
 	ball_live = true
 	var player: PlayerSim = players[index]
 	player.passe.reset()
@@ -57,6 +59,8 @@ func step(delta: float, intents: Array) -> void:
 		if c["hit"]:
 			ball.launch_to(player.passe.fire(player.pos, player.facing, ball.pos, rng), float(c["flight"]))
 			player.cooldown = Rules.TOUCH_COOLDOWN
+			var same_team: bool = last_player >= 0 and players[last_player].facing == player.facing
+			team_touches = team_touches + 1 if same_team else 1
 			last_player = i
 			touched.emit(i, String(c["zone"]))
 			return  # one touch per tick

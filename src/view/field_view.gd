@@ -8,6 +8,7 @@ const BALL := -2
 
 var sim: SimWorld = null
 var active := -1  ## the player being controlled, ringed on the sand
+var caller := -1  ## the teammate who is taking this ball and says so
 
 
 func _process(_delta: float) -> void:
@@ -41,4 +42,6 @@ func _draw() -> void:
 			_:
 				PlayerView.draw(self, sim.players[int(item[1])], int(item[1]) >= 2)
 				PasseView.draw_charge(self, sim.players[int(item[1])])
+	if caller >= 0:
+		PlayerView.draw_call(self, sim.players[caller])
 	BallView.draw_above_screen(self, sim.ball)

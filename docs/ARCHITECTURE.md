@@ -35,6 +35,7 @@ src/
   control/
     human_controller.gd HumanController   InputMap actions -> PlayerIntent
     team_controller.gd  TeamController    gives the keyboard to one of our two players; swap
+    claim.gd            Claim             which player of a pair takes the ball
     computer_server.gd  ComputerServer    random saque -> PlayerIntent; used by AiController
     ai_controller.gd    AiController      the opponent: reads the ball, runs, plays -> PlayerIntent
   view/                 reads sim state, draws with _draw()
@@ -80,6 +81,7 @@ FieldView._process -> queue_redraw -> draws from SimWorld state
 | D8 | WP2 is split: **net, faults and scoring**, then the opponent AI (WP3), then the second player and swap | 2026-12-28 | Points come first, then someone to play them against. |
 | D9 | The computer **plays through `PlayerIntent` and the same passe**, with no hidden help; difficulty is numbers in `Rules.AI_LEVELS` | 2026-12-28 | It can be beaten the way a person can. Spec: [opponent-ai.md](specs/opponent-ai.md). |
 | D10 | Swap is **manual** (`E`) and the other player only waits; automatic swap comes with the partner AI (WP4) | 2026-12-29 | Shows what the partner has to do before writing it. Spec: [teammate-swap.md](specs/teammate-swap.md). |
+| D11 | You play **one player**; swapping is an option, off by default. Teammate and both opponents share one AI | 2026-12-30 | Swapping and passing at once was too hard, and real pairs move together. Spec: [partner-ai.md](specs/partner-ai.md). |
 
 ## 4. Work packages
 
@@ -89,7 +91,7 @@ FieldView._process -> queue_redraw -> draws from SimWorld state
 | WP1 | gdUnit4 + CI | 3–4 | _to write_ | CI green on `develop`; `predict_landing` tested against the integrator |
 | WP2 | v0.2 rally loop: swept net collision, in/out, serve, 2 players + swap, scoring, `Match` FSM | 8–10 | [net-faults-scoring.md](specs/net-faults-scoring.md) + [teammate-swap.md](specs/teammate-swap.md) | A point can be played against nobody |
 | WP3 | v0.3 opponent AI: perception, chase, target choice, difficulty dials (claim moves to WP4, it needs a partner) | 10–12 | [opponent-ai.md](specs/opponent-ai.md) | 4+ exchange rallies; AI wins and loses points |
-| WP4 | v0.4 partner AI: roles, positioning, swap policy | 10–12 | _to write_ | Partner stops being an obstacle |
+| WP4 | v0.4 partner AI, two against two | 10–12 | [partner-ai.md](specs/partner-ai.md) | Partner stops being an obstacle |
 | WP5 | v0.5 depth: 3-touch rule (`Team`), spike, block, touch types as data | 12–15 | _to write_ | receive → set → spike is playable |
 | WP6 | v0.6 product: menus, audio, art, feel, settings, export, playtests | 40–80 | _to write_ | A stranger plays 10 minutes unprompted |
 

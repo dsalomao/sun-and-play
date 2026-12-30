@@ -45,6 +45,10 @@ func _ready() -> void:
 	_test_game_flow()
 	_test_serve_turns()
 	_test_teammate()
+	_test_claim()
+	_test_pair_moves()
+	_test_pairs()
+	_test_with_person()
 
 	if failures > 0:
 		print("SELFTEST FAILED: %d check(s)" % failures)
@@ -824,6 +828,13 @@ func _test_ai_rallies() -> void:
 	_check(uneven["wins"][1] > uneven["wins"][0] * 2, "hard beats easy %s" % str(uneven["wins"]))
 
 
+## They stand and watch: no ball is understood in time.
+func _freeze_computers(main: Node) -> void:
+	for index: int in main.computers:
+		main.computers[index].level = main.computers[index].level.duplicate()
+		main.computers[index].level["reaction"] = 99.0
+
+
 func _run_until(main: Node, done: Callable, limit := 600) -> bool:
 	for i in range(limit):
 		if done.call():
@@ -853,8 +864,7 @@ func _test_game_flow() -> void:
 		main._physics_process(DT)
 	_check(sim.server == main.HUMAN and sim.ball.vel == Vector3.ZERO, "starts on our saque and waits")
 
-	main.computer.level = main.computer.level.duplicate()
-	main.computer.level["reaction"] = 99.0  # it watches our saques go by in this test
+	_freeze_computers(main)  # it watches our saques go by in this test
 	_hold_forward(main, 29)
 	_check(sim.server == -1 and main.touches == 0, "arrow serves; a saque is not a touch")
 	_run_until(main, decided)
@@ -882,13 +892,13 @@ func _test_game_flow() -> void:
 
 func _test_serve_turns() -> void:
 	print("--- whose saque ---")
-	var game := Match.new(true)
+	var game := Match.new(2)
 	var servers: Array = []
 	game.serve_started.connect(func(i: int) -> void: servers.append(i))
 	game.start()
 	for team: int in [0, 1, 1, 0, 0, 1, 0]:
 		game._begin_serve(team)
-	_check(servers == [0, 0, 1, 1, 2, 2, 1, 0], "teammates take turns, the server keeps it while winning %s" % str(servers))
+	_check(servers == [0, 0, 1, 1, 2, 2, 3, 0], "teammates take turns, the server keeps it while winning %s" % str(servers))
 
 
 func _press_swap(main: Node) -> void:
@@ -901,14 +911,14 @@ func _press_swap(main: Node) -> void:
 func _test_teammate() -> void:
 	print("--- teammate and swap ---")
 	var main: Node = load("res://main.tscn").instantiate()
+	main.swappable = true
 	add_child(main)
 	main.set_physics_process(false)
 	var game: Match = main.game
 	var sim: SimWorld = game.world
 	var me: PlayerSim = sim.players[main.HUMAN]
 	var mate: PlayerSim = sim.players[main.TEAMMATE]
-	main.computer.level = main.computer.level.duplicate()
-	main.computer.level["reaction"] = 99.0
+	_freeze_computers(main)
 	main._physics_process(DT)
 	_press_swap(main)
 	main._physics_process(DT)
@@ -973,4 +983,129 @@ func _test_teammate() -> void:
 	_check(zones == [main.HUMAN, main.TEAMMATE], "after a swap the teammate plays it")
 	_run_until(main, func() -> bool: return game.state == Match.State.POINT)
 	_check(game.referee.winner == main.HUMAN and game.referee.reason == "down", "and wins the point (%s)" % game.referee.reason)
+	main.queue_free()
+
+
+func _pair_world() -> SimWorld:
+	return Match.new(2).world
+
+
+func _test_claim() -> void:
+	print("--- who takes the ball ---")
+	# [near player y, teammate y, landing y, last player, person, taker]; everyone 4.4 m from the net
+	for case: Array in [[-2, 2, 1.5, 1, -1, 2, "nearest takes it"], [-2, 2, -1.5, 1, -1, 0, "on either side"],
+			[-2, 2, -2, 0, -1, 2, "never the one who just played it"],
+			[-2, 2, 0.1, 1, 0, 0, "a close one goes to the person"],
+			[-2, 2, 1.5, 1, 0, 2, "but not one clearly the teammate's"]]:
+		var world := _pair_world()
+		world.players[0].pos = Vector3(-4.4, case[0], 0)
+		world.players[2].pos = Vector3(-4.4, case[1], 0)
+		world.ball.pos = Vector3(3, 0, 1)
+		world.last_player = case[3]
+		world.ball.launch_to(Vector3(-4.4, case[2], 0.12), 1.4)
+		var claim := Claim.new(case[4])
+		_check(claim.taker(world, 1.0, DT) == case[5], case[6])
+		_check(Claim.new().taker(world, -1.0, DT) == Claim.NOBODY, "  and nobody on the other half")
+
+
+func _test_pair_moves() -> void:
+	print("--- teammate moves with you ---")
+	var world := _pair_world()
+	world.ball_live = false
+	var me: PlayerSim = world.players[0]
+	var mate: PlayerSim = world.players[2]
+	me.pos = Vector3(-4.4, -2, 0)
+	var ai := AiController.new(2, Claim.new(0))
+	var run := func(move: Vector2, ticks: int) -> void:
+		var intent := PlayerIntent.new()
+		intent.move = move
+		for i in range(ticks):
+			world.step(DT, [intent, _let_go(), ai.read(world, DT), _let_go()])
+	run.call(Vector2.ZERO, 60)
+	var before: Vector3 = mate.pos
+	run.call(Vector2(1, 0), 20)
+	_check(absf(mate.pos.x - before.x - (20 * DT * Rules.PLAYER_SPEED)) < 0.2, "forward when you go forward")
+	run.call(Vector2(0, -1), 20)
+	_check(mate.pos.y < before.y - 1.2, "left when you go left (%.1f)" % mate.pos.y)
+	run.call(Vector2(0, 1), 70)
+	run.call(Vector2.ZERO, 90)
+	_check(me.pos.y > 1.0 and mate.pos.y < 0.0, "covers the other side when you cross over")
+	_check(mate.pos.distance_to(me.pos) > 2.5, "never on top of you")
+
+
+## Two computers a side. How the ball is shared and how long rallies last.
+func _test_pairs() -> void:
+	print("--- two against two, all computers ---")
+	var wins := [0, 0]
+	var crossings: Array = []
+	var twice := [0]
+	var most := [0]
+	var passes := [0]
+	for seed_value in range(80):
+		var game := Match.new(2)
+		var world: SimWorld = game.world
+		var claims := [Claim.new(), Claim.new()]
+		var ais: Array = []
+		for i in range(4):
+			ais.append(AiController.new(i, claims[i % 2]))
+			ais[i].rng.seed = seed_value * 4 + i
+		var seen := {"last": -1, "crossed": 0}
+		world.ball_crossed.connect(func(_wide: bool) -> void: seen["crossed"] += 1)
+		world.touched.connect(func(i: int, _zone: String) -> void:
+			if i == seen["last"]:
+				twice[0] += 1
+			elif seen["last"] >= 0 and i % 2 == seen["last"] % 2:
+				passes[0] += 1
+			seen["last"] = i
+			most[0] = maxi(most[0], world.team_touches))
+		game.start()
+		if seed_value % 2 == 1:
+			game._begin_serve(1)
+		for tick in range(60 * 90):
+			if game.state == Match.State.POINT:
+				break
+			game.step(DT, ais.map(func(ai: AiController) -> PlayerIntent: return ai.read(world, DT)))
+		if game.state == Match.State.POINT:
+			wins[game.referee.winner] += 1
+		crossings.append(seen["crossed"])
+	crossings.sort()
+	print("  wins %s, median crossings %d, longest %d, passes %d" % [wins, crossings[40], crossings[-1], passes[0]])
+	_check(wins[0] + wins[1] == 80, "every rally ends")
+	_check(wins[0] >= 20 and wins[1] >= 20, "both sides win points")
+	_check(crossings[40] >= 3, "a typical rally crosses the net 3+ times")
+	_check(passes[0] > 80, "partners pass to each other")
+	_check(twice[0] == 0 and most[0] <= 3, "nobody plays it twice in a row, 3 touches at most (%d)" % most[0])
+
+
+## The real game with a person who stands on the left: the teammate still plays its share.
+func _test_with_person() -> void:
+	print("--- teammate next to a person ---")
+	var main: Node = load("res://main.tscn").instantiate()
+	add_child(main)
+	main.set_physics_process(false)
+	_check(not main.swappable, "swapping is off unless Rules says so")
+	var game: Match = main.game
+	var sim: SimWorld = game.world
+	for index: int in main.computers:
+		main.computers[index].rng.seed = 10 + index
+	var touches := [0, 0, 0, 0]
+	var called := [true]
+	sim.touched.connect(func(i: int, _zone: String) -> void:
+		touches[i] += 1
+		if i == main.TEAMMATE:
+			called[0] = called[0] and main.field.caller == main.TEAMMATE)
+	_press_swap(main)
+	for rally in range(20):
+		game._begin_serve(1)
+		sim.players[main.HUMAN].pos = Vector3(-4.4, -2, 0)
+		_run_until(main, func() -> bool: return game.state == Match.State.POINT, 60 * 60)
+	print("  touches per player: ", touches)
+	_check(main.field.active == main.HUMAN and touches[main.HUMAN] == 0, "E does nothing and the keys stay with you")
+	_check(touches[main.TEAMMATE] >= 5, "the teammate receives balls on its side")
+	_check(called[0], "and always calls them")
+	game._serving_team = 1
+	game._server_of[0] = main.HUMAN
+	game._begin_serve(0)
+	_check(sim.server == main.TEAMMATE and _run_until(main, func() -> bool: return sim.server < 0),
+			"it takes its own turn to serve")
 	main.queue_free()

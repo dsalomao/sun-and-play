@@ -27,7 +27,12 @@ const NEUTRAL_DRIFT_MIN := 1.0    ## no direction held: random drift. Must excee
 const NEUTRAL_DRIFT_MAX := 1.8    ## reach, or standing still juggles forever
 
 # --- our team ---
-const TEAM_HOME_X := 4.4          ## metres from the net where the one you do not control waits
+## true: you play both players of your team and swap between them with E.
+## false: you play one, and the computer plays your teammate.
+const SWAPPABLE_PLAYERS := false
+const TEAMMATE_LEVEL := "medium"  ## a row of AI_LEVELS
+const TEAMMATE_YIELD := 0.5       ## metres nearer to the ball it must be than you to take it
+const TEAM_HOME_X := 4.4          ## metres from the net where players of a pair wait
 const TEAM_HOME_Y := 2.0          ## and to the side; the two stand twice this apart
 
 # --- passe ---
@@ -65,6 +70,15 @@ const AI_LEVEL := "medium"
 const AI_HOME_X := 4.4            ## metres from the net where it waits
 const AI_CONTROL_CHANCE := 0.5    ## how often it settles a deep ball first instead of returning it
 const AI_CONTROL_DEPTH := 4.0     ## "deep": further from the net than this
+## A pair moves as one: whoever is not playing the ball goes as deep as their partner and
+## stays this far across, on the emptier side.
+const PAIR_GAP := 4.0
+const PAIR_SWITCH_Y := 1.0        ## partner this far past the middle: change sides
+const PAIR_EDGE_Y := 3.0          ## never wider than this
+const PAIR_NET_X := 2.0           ## never nearer the net...
+const PAIR_BACK_X := 6.5          ## ...or deeper
+const AI_PASS_FIRST := 0.8        ## how often it plays its team's first touch to the partner
+const AI_PASS_SECOND := 0.4       ## and the second, instead of returning the ball
 const AI_MAX_TOUCHES := 3         ## it keeps to the real limit although nobody calls it yet
 const AI_NET_MARGIN := 0.25       ## metres of air it wants between ball and tape
 const AI_LEAVE_MARGIN := 0.35     ## it lets a ball go that looks this far out

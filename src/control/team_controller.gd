@@ -1,8 +1,8 @@
 class_name TeamController
 extends RefCounted
-## One human playing a whole team: the keyboard drives the active player, and swap() hands it
+## One human playing a whole team, for Rules.SWAPPABLE_PLAYERS: the keyboard drives the active player, and swap() hands it
 ## to the other one. Whoever is not active only walks back to their waiting spot and never
-## plays the ball; a partner that thinks is WP4. Spec: docs/specs/teammate-swap.md
+## plays the ball. Spec: docs/specs/teammate-swap.md
 
 ## Index in SimWorld.players of the one being controlled.
 var active: int

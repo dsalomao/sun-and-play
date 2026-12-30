@@ -1,8 +1,9 @@
 class_name AiController
 extends RefCounted
-## The computer player: SimWorld -> PlayerIntent. It has no powers a human lacks: it runs,
+## A computer player, opponent or teammate: SimWorld -> PlayerIntent. It has no powers a human lacks: it runs,
 ## charges and releases the same Passe, and pays for standing in the wrong place.
-## Difficulty is a row of numbers in Rules.AI_LEVELS. Spec: docs/specs/opponent-ai.md
+## Difficulty is a row of numbers in Rules.AI_LEVELS. Specs: docs/specs/opponent-ai.md
+## and docs/specs/partner-ai.md for how a pair plays together.
 ##
 ## Once per course of the ball (see BallSim.course) it reads the flight and makes a plan:
 ## where to stand, when to play the ball and where to send it. Every tick it acts on that.
@@ -20,7 +21,8 @@ var _serving := false
 
 var _course := -1        # the ball.course already noticed
 var _reaction := 0.0     # > 0: noticed but not understood yet
-var _touches := 0        # our own in a row; 0 also right after our saque
+var _claim: Claim
+var _side := 0.0         # across the court from the partner, +1 or -1; 0 = not chosen yet
 
 # the plan
 var _has_plan := false
@@ -29,9 +31,16 @@ var _target := Vector2.ZERO   # seen
 var _time_left := 0.0         # until the ball is to be played
 
 
-func _init(index: int) -> void:
+## Two computers on one team must share a Claim; a teammate of a person gets Claim.new(person).
+func _init(index: int, claim: Claim = null) -> void:
 	_index = index
+	_claim = claim if claim != null else Claim.new()
 	_saque.rng = rng
+
+
+## It is playing the ball: "mine!"
+func has_ball() -> bool:
+	return _has_plan
 
 
 func read(world: SimWorld, delta: float) -> PlayerIntent:
@@ -49,14 +58,13 @@ func read(world: SimWorld, delta: float) -> PlayerIntent:
 
 	if world.server >= 0 or not world.ball_live:
 		_has_plan = false
-		_touches = 0
 		_course = world.ball.course
-		_run_to(me, _home(), delta)
+		_support(world, me, delta)
 		return _intent
 
 	_watch(world, me, delta)
 	if not _has_plan:
-		_run_to(me, _home(), delta)
+		_support(world, me, delta)
 		return _intent
 
 	_time_left -= delta
@@ -78,10 +86,6 @@ func _watch(world: SimWorld, me: PlayerSim, delta: float) -> void:
 	var ours: bool = world.last_player == _index
 	if world.ball.course != _course:
 		_course = world.ball.course
-		if not ours:
-			_touches = 0
-		elif me.cooldown > 0.0 and not world.ball.hit_net:
-			_touches += 1
 		_has_plan = false
 		# no surprise in our own touch
 		_reaction = 0.0 if ours and not world.ball.hit_net else float(level["reaction"])
@@ -90,19 +94,23 @@ func _watch(world: SimWorld, me: PlayerSim, delta: float) -> void:
 	_reaction -= delta
 	if _reaction <= 0.0:
 		_reaction = 0.0
-		_make_plan(world, me, ours, delta)
+		_make_plan(world, me, delta)
 
 
-func _make_plan(world: SimWorld, me: PlayerSim, ours: bool, delta: float) -> void:
+func _make_plan(world: SimWorld, me: PlayerSim, delta: float) -> void:
+	if _claim.taker(world, me.facing, delta) != _index:
+		return
+	var ours: bool = world.last_player >= 0 and world.players[world.last_player].facing == me.facing
+	var touches: int = world.team_touches if ours else 0
 	var path: PackedVector3Array = world.ball.predict(delta)
 	var misread: Vector2 = _error(level["position"])
 	var landing: Vector2 = _seen(me, path[path.size() - 1])
 	if landing.x > 0.0:
 		return  # not coming down on our side
-	if ours and _touches == 0:
+	if ours and touches == 0:
 		return  # our own saque fell short; playing it is a fault as well
-	if _touches >= Rules.AI_MAX_TOUCHES:
-		return
+	if touches >= Rules.AI_MAX_TOUCHES and _claim.human == Claim.NOBODY:
+		return  # with a person it plays on: nobody calls the limit on them yet
 	if not ours and _looks_out(landing + misread):
 		return
 
@@ -110,13 +118,18 @@ func _make_plan(world: SimWorld, me: PlayerSim, ours: bool, delta: float) -> voi
 	if options.is_empty():
 		return
 	var shot: Dictionary = {}
-	var deep: bool = landing.x < -Rules.AI_CONTROL_DEPTH
-	if _touches == 0 and deep and rng.randf() < Rules.AI_CONTROL_CHANCE:
+	var partner: int = Claim.partner_of(world, _index)
+	if partner != Claim.NOBODY:
+		var chance: float = [Rules.AI_PASS_FIRST, Rules.AI_PASS_SECOND, 0.0][mini(touches, 2)]
+		if rng.randf() < chance:
+			shot = _pass_to(options, _seen(me, world.players[partner].pos))
+	elif touches == 0 and landing.x < -Rules.AI_CONTROL_DEPTH and rng.randf() < Rules.AI_CONTROL_CHANCE:
 		shot = _control(options)
 	if shot.is_empty():
 		shot = _attack(options, world, me)
-	if shot.is_empty() and _touches < Rules.AI_MAX_TOUCHES - 1:
-		shot = _control(options)
+	if shot.is_empty() and touches < Rules.AI_MAX_TOUCHES - 1:
+		shot = _control(options) if partner == Claim.NOBODY \
+				else _pass_to(options, _seen(me, world.players[partner].pos))
 	if shot.is_empty():  # nothing good left: as hard as possible over the middle
 		shot = {"contact": options[-1], "target": Vector2(4.0, 0.0)}
 
@@ -186,6 +199,22 @@ func _control(options: Array) -> Dictionary:
 	return {}
 
 
+## A ball the partner can play: the best of some random spots around a step ahead of them.
+func _pass_to(options: Array, partner: Vector2) -> Dictionary:
+	var ahead := Vector2(clampf(partner.x + 1.0, -5.0, -1.8), partner.y)
+	var best: Dictionary = {}
+	var best_miss := INF
+	for i in range(40):
+		var contact: Dictionary = options[rng.randi() % options.size()]
+		var target := Vector2(rng.randf_range(-5.5, -1.8),
+				rng.randf_range(-1.0, 1.0) * (Rules.COURT_HALF_WIDTH - 1.0))
+		var miss: float = target.distance_to(ahead)
+		if miss < best_miss and _possible(contact, target):
+			best_miss = miss
+			best = {"contact": contact, "target": target}
+	return best
+
+
 ## Within the distances a passe can travel, with the time there is to charge it.
 func _possible(contact: Dictionary, target: Vector2) -> bool:
 	var way: float = contact["spot"].distance_to(target)
@@ -213,8 +242,31 @@ static func _looks_out(landing: Vector2) -> bool:
 			or absf(landing.y) > Rules.COURT_HALF_WIDTH + Rules.AI_LEAVE_MARGIN
 
 
-static func _home() -> Vector2:
-	return Vector2(-Rules.AI_HOME_X, 0.0)
+## Not playing the ball. A pair shifts together: next to a person always, next to a computer
+## while that one is on the ball. Otherwise wait at home.
+func _support(world: SimWorld, me: PlayerSim, delta: float) -> void:
+	var partner: int = Claim.partner_of(world, _index)
+	if partner == Claim.NOBODY:
+		_run_to(me, Vector2(-Rules.AI_HOME_X, 0.0), delta)
+		return
+	var in_rally: bool = world.server < 0 and world.ball_live
+	var follow: bool = partner != world.server if _claim.human == partner \
+			else in_rally and _claim.taker(world, me.facing, delta) == partner
+	if follow:
+		# at a player's full speed, or it would trail behind instead of moving along
+		_run_to(me, _beside(_seen(me, world.players[partner].pos), _seen(me, me.pos)), delta, 1.0)
+	else:
+		_run_to(me, TeamController.home(0 if _index < partner else 1), delta)
+
+
+## The spot that mirrors the partner. It only changes sides once they are well across.
+func _beside(partner: Vector2, here: Vector2) -> Vector2:
+	if _side == 0.0:
+		_side = 1.0 if here.y > partner.y else -1.0
+	if partner.y * _side > Rules.PAIR_SWITCH_Y:
+		_side = -_side
+	return Vector2(clampf(partner.x, -Rules.PAIR_BACK_X, -Rules.PAIR_NET_X),
+			clampf(partner.y + _side * Rules.PAIR_GAP, -Rules.PAIR_EDGE_Y, Rules.PAIR_EDGE_Y))
 
 
 static func _on_our_half(p: Vector2) -> Vector2:
@@ -232,6 +284,6 @@ func _error(size: float) -> Vector2:
 
 
 ## Full speed, easing into the last step so it stops on the spot instead of shaking.
-func _run_to(me: PlayerSim, spot: Vector2, delta: float) -> void:
+func _run_to(me: PlayerSim, spot: Vector2, delta: float, speed := float(level["speed"])) -> void:
 	var step: Vector2 = (spot - _seen(me, me.pos)) / (Rules.PLAYER_SPEED * delta)
-	_intent.move = step.limit_length(float(level["speed"]))
+	_intent.move = step.limit_length(speed)
