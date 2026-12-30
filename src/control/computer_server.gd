@@ -1,8 +1,8 @@
 class_name ComputerServer
 extends RefCounted
 ## The computer's saque: draws a direction and a strength at random, then charges and
-## releases them through a PlayerIntent exactly as a human would. It only serves; it
-## does not play the ball. The opponent AI (WP3) replaces it.
+## releases them through a PlayerIntent exactly as a human would. AiController uses it
+## whenever it has the ball in hand.
 
 var rng := RandomNumberGenerator.new()
 

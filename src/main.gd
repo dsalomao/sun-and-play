@@ -11,12 +11,13 @@ const CALLS := {
 
 @onready var field: FieldView = $Field
 @onready var label: Label = $HUD/Label
+@onready var help_label: Label = $HUD/Help  # at the bottom: the far player and the ball are at the top
 @onready var score_label: Label = $HUD/Score
 @onready var call_label: Label = $HUD/Call
 
 var game := Match.new()
 var human := HumanController.new()
-var computer := ComputerServer.new()
+var computer := AiController.new(COMPUTER)
 
 var touches := 0  # ours, this rally
 var best := 0
@@ -34,9 +35,10 @@ func _ready() -> void:
 	game.world.rng.randomize()
 	field.sim = game.world
 	label.add_theme_font_size_override("font_size", 22)
+	help_label.add_theme_font_size_override("font_size", 22)
 	score_label.add_theme_font_size_override("font_size", 30)
 	call_label.add_theme_font_size_override("font_size", 40)
-	for each: Label in [label, score_label, call_label]:
+	for each: Label in [label, help_label, score_label, call_label]:
 		each.add_theme_color_override("font_outline_color", Color(0.1, 0.1, 0.15, 0.9))
 		each.add_theme_constant_override("outline_size", 8)
 	_restart()
@@ -49,15 +51,12 @@ func _restart() -> void:
 
 func _physics_process(delta: float) -> void:
 	_intents[HUMAN] = human.read()
-	_intents[COMPUTER] = computer.read(game.world.players[COMPUTER],
-			game.world.server == COMPUTER, delta)
+	_intents[COMPUTER] = computer.read(game.world, delta)
 	game.step(delta, _intents)
 
 
-func _on_serve_started(index: int) -> void:
+func _on_serve_started(_index: int) -> void:
 	touches = 0
-	if index == COMPUTER:
-		computer.begin(game.world.players[COMPUTER])
 	call_label.text = ""
 	_update_hud()
 
@@ -110,6 +109,7 @@ func _update_hud() -> void:
 		help = "YOUR SAQUE    A D choose the spot    hold an ARROW for direction and strength, release to serve"
 	elif game.world.server == COMPUTER:
 		help = "COMPUTER'S SAQUE    get ready to receive"
-	label.text = "TOUCHES  %d      BEST  %d      LAST  %s\n%s" % [touches, best, last_shot, help]
+	label.text = "TOUCHES  %d      BEST  %d      LAST  %s" % [touches, best, last_shot]
+	help_label.text = help
 	score_label.text = "YOU  %d\nCOMPUTER  %d" % [game.score.points[HUMAN], game.score.points[COMPUTER]]
 	score_label.text += "\nSETS  %d - %d" % [game.score.sets[HUMAN], game.score.sets[COMPUTER]]

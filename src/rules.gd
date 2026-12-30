@@ -45,6 +45,26 @@ const COMPUTER_SERVE_PAUSE := 0.6 ## the computer stands still this long before 
 const COMPUTER_SERVE_X_MIN := 1.8 ## it aims this far past the net...
 const COMPUTER_SERVE_X_MAX := 6.5 ## ...up to here
 
+# --- computer player --- (see src/control/ai_controller.gd)
+## Difficulty is only these numbers, never different code.
+##   reaction  seconds before it reads a new ball
+##   speed     share of PLAYER_SPEED it runs at
+##   position  metres it can misjudge where to stand; costs strength, like for anyone
+##   target    metres its shot can miss the spot it wanted
+##   ideas     shots it thinks of before taking the best; more finds the open court
+const AI_LEVELS := {
+	"easy": {"reaction": 0.35, "speed": 0.75, "position": 0.60, "target": 2.0, "ideas": 1},
+	"medium": {"reaction": 0.18, "speed": 0.85, "position": 0.45, "target": 0.9, "ideas": 3},
+	"hard": {"reaction": 0.08, "speed": 1.0, "position": 0.25, "target": 0.3, "ideas": 10},
+}
+const AI_LEVEL := "medium"
+const AI_HOME_X := 4.4            ## metres from the net where it waits
+const AI_CONTROL_CHANCE := 0.5    ## how often it settles a deep ball first instead of returning it
+const AI_CONTROL_DEPTH := 4.0     ## "deep": further from the net than this
+const AI_MAX_TOUCHES := 3         ## it keeps to the real limit although nobody calls it yet
+const AI_NET_MARGIN := 0.25       ## metres of air it wants between ball and tape
+const AI_LEAVE_MARGIN := 0.35     ## it lets a ball go that looks this far out
+
 # --- scoring --- (footvolleyeurope.com/official-footvolley-rules-2025, 6.2)
 const SET_POINTS := 18
 const LAST_SET_POINTS := 15       ## the deciding set

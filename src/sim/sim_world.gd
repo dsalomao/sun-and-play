@@ -14,6 +14,7 @@ var players: Array[PlayerSim] = []
 var rng := RandomNumberGenerator.new()  # neutral-touch drift; seed it in tests
 
 var server := -1       # index of the player about to serve, -1 during a rally
+var last_player := -1  # who served or played the ball last
 var ball_live := true  # false once a rally is decided: nobody can play the ball
 
 
@@ -56,6 +57,7 @@ func step(delta: float, intents: Array) -> void:
 		if c["hit"]:
 			ball.launch_to(player.passe.fire(player.pos, player.facing, ball.pos, rng), float(c["flight"]))
 			player.cooldown = Rules.TOUCH_COOLDOWN
+			last_player = i
 			touched.emit(i, String(c["zone"]))
 			return  # one touch per tick
 
@@ -72,6 +74,7 @@ func _step_serve() -> void:
 	player.cooldown = Rules.TOUCH_COOLDOWN
 	var index := server
 	server = -1
+	last_player = index
 	served.emit(index)
 
 

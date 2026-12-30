@@ -16,6 +16,9 @@ var hit_net := false
 var crossed := false
 ## ...and whether that was outside the posts.
 var crossed_wide := false
+## Goes up whenever the ball takes a new course: a launch or the net. Tells a watcher
+## that what it predicted no longer holds.
+var course := 0
 
 var _airborne := true
 var _net_normal := Vector3.ZERO  # of the contact _sweep_net() just found
@@ -70,6 +73,7 @@ func _move(time: float) -> void:
 		pos += step * t
 		time *= 1.0 - t
 		hit_net = true
+		course += 1
 		vel -= _net_normal * vel.dot(_net_normal) * (1.0 + Rules.NET_RESTITUTION)
 		if _net_normal.z == 0.0:
 			vel.y *= Rules.NET_FRICTION
@@ -116,6 +120,22 @@ func launch_to(target: Vector3, flight_time: float) -> void:
 	vel = launch_velocity(pos, target, flight_time)
 	_airborne = true
 	landing = Vector3.INF
+	course += 1
+
+
+## Where the ball will be after each tick from now until it lands (at most 5 s). Runs the
+## real integrator, so drag and the net are included.
+func predict(delta: float) -> PackedVector3Array:
+	var path := PackedVector3Array()
+	var ghost := BallSim.new()
+	ghost.pos = pos
+	ghost.vel = vel
+	for i in range(300):
+		ghost.tick(delta)
+		path.append(ghost.pos)
+		if ghost.landed:
+			break
+	return path
 
 
 ## Exact ballistic solve, including the horizontal drag that tick() applies.
