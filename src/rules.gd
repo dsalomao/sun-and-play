@@ -26,6 +26,10 @@ const TOUCH_COOLDOWN := 0.15
 const NEUTRAL_DRIFT_MIN := 1.0    ## no direction held: random drift. Must exceed contact
 const NEUTRAL_DRIFT_MAX := 1.8    ## reach, or standing still juggles forever
 
+# --- our team ---
+const TEAM_HOME_X := 4.4          ## metres from the net where the one you do not control waits
+const TEAM_HOME_Y := 2.0          ## and to the side; the two stand twice this apart
+
 # --- passe ---
 const PASSE_CHARGE_TIME := 0.8    ## seconds of holding for full strength
 const PASSE_BUFFER := 0.15        ## release this early and it still fires when the ball arrives

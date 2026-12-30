@@ -34,6 +34,7 @@ src/
     match.gd            Match        SERVE -> RALLY -> POINT -> OVER; owns world, referee, score
   control/
     human_controller.gd HumanController   InputMap actions -> PlayerIntent
+    team_controller.gd  TeamController    gives the keyboard to one of our two players; swap
     computer_server.gd  ComputerServer    random saque -> PlayerIntent; used by AiController
     ai_controller.gd    AiController      the opponent: reads the ball, runs, plays -> PlayerIntent
   view/                 reads sim state, draws with _draw()
@@ -54,7 +55,7 @@ Dependency direction is one-way: `view → sim`, `control → sim`, `main → ev
 ### Per-tick flow
 
 ```
-HumanController.read()  ─┐
+TeamController.read()   ─┐
 AiController.read()      ├─> PlayerIntent ─> SimWorld.step(dt, intents)
                          ┘                    ├─ PlayerSim.step(intent, dt)
                                               ├─ BallSim.tick(dt)
@@ -78,6 +79,7 @@ FieldView._process -> queue_redraw -> draws from SimWorld state
 | D7 | A **saque reuses the passe's direction and strength**, for human and computer alike; replaces the Feeder of D4 | 2026-12-28 | One mechanic to learn and tune. Spec: [saque.md](specs/saque.md). |
 | D8 | WP2 is split: **net, faults and scoring**, then the opponent AI (WP3), then the second player and swap | 2026-12-28 | Points come first, then someone to play them against. |
 | D9 | The computer **plays through `PlayerIntent` and the same passe**, with no hidden help; difficulty is numbers in `Rules.AI_LEVELS` | 2026-12-28 | It can be beaten the way a person can. Spec: [opponent-ai.md](specs/opponent-ai.md). |
+| D10 | Swap is **manual** (`E`) and the other player only waits; automatic swap comes with the partner AI (WP4) | 2026-12-29 | Shows what the partner has to do before writing it. Spec: [teammate-swap.md](specs/teammate-swap.md). |
 
 ## 4. Work packages
 
@@ -85,7 +87,7 @@ FieldView._process -> queue_redraw -> draws from SimWorld state
 |---|---|---|---|---|
 | WP0 | Foundation refactor + Feeder stand-in | 6–8 | [wp0-foundation.md](specs/wp0-foundation.md) | Behaviour preserved, layers split, asserting self-test green |
 | WP1 | gdUnit4 + CI | 3–4 | _to write_ | CI green on `develop`; `predict_landing` tested against the integrator |
-| WP2 | v0.2 rally loop: swept net collision, in/out, serve, 2 players + swap, scoring, `Match` FSM | 8–10 | [net-faults-scoring.md](specs/net-faults-scoring.md) (done but for the second player + swap) | A point can be played against nobody |
+| WP2 | v0.2 rally loop: swept net collision, in/out, serve, 2 players + swap, scoring, `Match` FSM | 8–10 | [net-faults-scoring.md](specs/net-faults-scoring.md) + [teammate-swap.md](specs/teammate-swap.md) | A point can be played against nobody |
 | WP3 | v0.3 opponent AI: perception, chase, target choice, difficulty dials (claim moves to WP4, it needs a partner) | 10–12 | [opponent-ai.md](specs/opponent-ai.md) | 4+ exchange rallies; AI wins and loses points |
 | WP4 | v0.4 partner AI: roles, positioning, swap policy | 10–12 | _to write_ | Partner stops being an obstacle |
 | WP5 | v0.5 depth: 3-touch rule (`Team`), spike, block, touch types as data | 12–15 | _to write_ | receive → set → spike is playable |

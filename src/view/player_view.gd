@@ -4,7 +4,16 @@ extends RefCounted
 const P = preload("res://src/view/court_projection.gd")
 
 
-static func draw(ci: CanvasItem, player: PlayerSim) -> void:
+## The ring under the player the keyboard is driving.
+static func draw_active(ci: CanvasItem, player: PlayerSim) -> void:
+	ci.draw_set_transform(P.ground_point(player.pos.x, player.pos.y), 0.0, Vector2(1.0, 0.42))
+	ci.draw_arc(Vector2.ZERO, Rules.PLAYER_WIDTH * 0.95 * P.scale_at(player.pos.x), 0.0, TAU, 32,
+			Color(1.0, 0.85, 0.2), 6.0)
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## `second`: the other player of a team, in a lighter shirt.
+static func draw(ci: CanvasItem, player: PlayerSim, second := false) -> void:
 	var pos: Vector3 = player.pos
 	var f: float = P.scale_at(pos.x)
 	var width: float = Rules.PLAYER_WIDTH * f
@@ -18,5 +27,6 @@ static func draw(ci: CanvasItem, player: PlayerSim) -> void:
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	var body := Rect2(top.x - width * 0.5, top.y, width, maxf(base.y - top.y, 4.0))
-	ci.draw_rect(body, Color(0.16, 0.38, 0.72) if player.facing > 0.0 else Color(0.74, 0.24, 0.20))
+	var shirt := Color(0.16, 0.38, 0.72) if player.facing > 0.0 else Color(0.74, 0.24, 0.20)
+	ci.draw_rect(body, shirt.lightened(0.35) if second else shirt)
 	ci.draw_circle(Vector2(top.x, top.y + width * 0.16), width * 0.30, Color(0.93, 0.80, 0.66))

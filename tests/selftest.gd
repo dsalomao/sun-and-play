@@ -43,6 +43,8 @@ func _ready() -> void:
 	_test_ai_receives()
 	_test_ai_rallies()
 	_test_game_flow()
+	_test_serve_turns()
+	_test_teammate()
 
 	if failures > 0:
 		print("SELFTEST FAILED: %d check(s)" % failures)
@@ -63,7 +65,7 @@ func _test_scene() -> void:
 
 func _test_input_map() -> void:
 	print("--- input map ---")
-	for action in ["move_forward", "move_back", "move_left", "move_right", "jump", "reset_ball",
+	for action in ["move_forward", "move_back", "move_left", "move_right", "jump", "reset_ball", "swap_player",
 			"passe_forward", "passe_back", "passe_left", "passe_right"]:
 		_check(InputMap.has_action(action), "action %s exists" % action)
 
@@ -875,4 +877,100 @@ func _test_game_flow() -> void:
 
 	main._restart()
 	_check(sim.server == main.HUMAN and game.score.points == [0, 0], "R starts a new match on our saque")
+	main.queue_free()
+
+
+func _test_serve_turns() -> void:
+	print("--- whose saque ---")
+	var game := Match.new(true)
+	var servers: Array = []
+	game.serve_started.connect(func(i: int) -> void: servers.append(i))
+	game.start()
+	for team: int in [0, 1, 1, 0, 0, 1, 0]:
+		game._begin_serve(team)
+	_check(servers == [0, 0, 1, 1, 2, 2, 1, 0], "teammates take turns, the server keeps it while winning %s" % str(servers))
+
+
+func _press_swap(main: Node) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = KEY_E
+	event.pressed = true
+	main._unhandled_input(event)
+
+
+func _test_teammate() -> void:
+	print("--- teammate and swap ---")
+	var main: Node = load("res://main.tscn").instantiate()
+	add_child(main)
+	main.set_physics_process(false)
+	var game: Match = main.game
+	var sim: SimWorld = game.world
+	var me: PlayerSim = sim.players[main.HUMAN]
+	var mate: PlayerSim = sim.players[main.TEAMMATE]
+	main.computer.level = main.computer.level.duplicate()
+	main.computer.level["reaction"] = 99.0
+	main._physics_process(DT)
+	_press_swap(main)
+	main._physics_process(DT)
+	_check(main.team.active == main.HUMAN, "no swap with our saque in hand")
+
+	_hold_forward(main, 29)
+	_press_swap(main)
+	main._physics_process(DT)
+	_check(main.team.active == main.TEAMMATE and main.field.active == main.TEAMMATE, "E swaps, and the ring follows")
+	Input.action_press("move_forward")
+	var x: float = mate.pos.x
+	for i in range(20):
+		main._physics_process(DT)
+	Input.action_release("move_forward")
+	_check(mate.pos.x > x + 1.0, "the keys now move the teammate")
+	_press_swap(main)
+	for i in range(75):
+		main._physics_process(DT)
+	_check(main.team.active == main.HUMAN, "E again swaps back")
+	_check(Vector2(mate.pos.x, mate.pos.y).distance_to(TeamController.home(1)) < 0.05, "the one left alone goes back to wait")
+
+	# a rally of our own: passe across to the teammate, swap, and send it over
+	var zones: Array = []
+	sim.touched.connect(func(i: int, _zone: String) -> void: zones.append(i))
+	game.referee.ball_served(1)
+	game.referee.ball_crossed(false)
+	game.state = Match.State.RALLY
+	sim.server = -1
+	sim.ball_live = true
+	me.pos = Vector3(-4.4, -2.0, 0.0)
+	var hang := func(over: PlayerSim) -> void:
+		sim.ball.pos = over.pos + Vector3(0.0, 0.0, 1.15)
+		sim.ball.vel = Vector3.ZERO
+	Input.action_press("passe_right")
+	for i in range(11):
+		hang.call(me)
+		main._physics_process(DT)
+	# still holding: a swap must drop this charge, not play it
+	_press_swap(main)
+	hang.call(me)
+	main._physics_process(DT)
+	_check(zones.is_empty() and not me.passe.can_fire() and me.passe.charge == 0.0, "swapping while charging does not play the ball")
+	Input.action_release("passe_right")
+	_press_swap(main)
+	for i in range(12):  # let the teammate's own release run out
+		hang.call(me)
+		main._physics_process(DT)
+	Input.action_press("passe_right")
+	for i in range(11):
+		hang.call(me)
+		main._physics_process(DT)
+	Input.action_release("passe_right")
+	main._physics_process(DT)
+	_check(zones == [main.HUMAN], "we play it")
+	_press_swap(main)
+	Input.action_press("passe_forward")
+	var reached := _run_until(main, func() -> bool:
+		return sim.ball.vel.z < 0.0 and mate.contact(sim.ball.pos)["hit"] and sim.ball.pos.z < 1.6)
+	Input.action_release("passe_forward")
+	_check(reached, "a passe across reaches the waiting teammate")
+	main._physics_process(DT)
+	_check(zones == [main.HUMAN, main.TEAMMATE], "after a swap the teammate plays it")
+	_run_until(main, func() -> bool: return game.state == Match.State.POINT)
+	_check(game.referee.winner == main.HUMAN and game.referee.reason == "down", "and wins the point (%s)" % game.referee.reason)
 	main.queue_free()

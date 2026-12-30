@@ -24,7 +24,9 @@ var _release_aim := Vector2.ZERO
 ## Advance the button. Call once per tick, before asking can_fire().
 func update(intent: PlayerIntent, delta: float) -> void:
 	aim = intent.aim_direction()
-	if intent.passe:
+	if intent.cancel:
+		reset()
+	elif intent.passe:
 		if not _held:
 			reset()  # a new press always starts from zero
 		_held = true
